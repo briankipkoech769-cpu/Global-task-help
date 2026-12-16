@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Task Hub - Login</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(145deg, #8200a8, #4b176e);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px 12px;
+}
+
+.container {
+    width: 100%;
+    max-width: 460px;
+    background: white;
+    border-radius: 25px;
+    padding: 30px 25px;
+    text-align: center;
+    color: #202442;
+}
+
+.logo {
+    width: 62px;
+    height: 62px;
+    margin: auto;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #3699ba, #8500a5);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: bold;
+}
+
+.brand {
+    margin-top: 10px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    color: #555b75;
+    font-size: 13px;
+}
+
+h1 {
+    font-size: 29px;
+    margin-top: 25px;
+    margin-bottom: 10px;
+}
+
+.subtitle {
+    color: #697087;
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 28px;
+}
+
+.field {
+    width: 100%;
+    margin-bottom: 16px;
+}
+
+.phone {
+    display: flex;
+    height: 58px;
+    border: 1.5px solid #d0d3e0;
+    border-radius: 15px;
+    overflow: hidden;
+}
+
+.phone span {
+    background: #f0f1fb;
+    padding: 19px 15px;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+.phone input {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    padding: 0 12px;
+    font-size: 15px;
+}
+
+.password-box {
+    position: relative;
+}
+
+.password-box input {
+    width: 100%;
+    height: 58px;
+    border: 1.5px solid #d0d3e0;
+    border-radius: 15px;
+    padding: 0 50px 0 17px;
+    font-size: 15px;
+    outline: none;
+}
+
+.phone:focus-within,
+.password-box input:focus {
+    border-color: #8500a5;
+}
+
+.eye {
+    position: absolute;
+    right: 17px;
+    top: 19px;
+    cursor: pointer;
+    font-size: 19px;
+}
+
+.forgot {
+    text-align: right;
+    margin-top: -5px;
+    margin-bottom: 20px;
+}
+
+.forgot a {
+    color: #8500a5;
+    font-size: 13px;
+    text-decoration: none;
+}
+
+.login-btn {
+    width: 100%;
+    height: 60px;
+    border: none;
+    border-radius: 15px;
+    background: linear-gradient(100deg, #3998bd, #7900a5);
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.login-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#message {
+    margin-top: 15px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.signup {
+    margin-top: 25px;
+    font-size: 14px;
+    color: #555b75;
+}
+
+.signup a {
+    color: #8500a5;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+@media(max-width: 500px) {
+    .container {
+        padding: 25px 18px;
+    }
+    h1 {
+        font-size: 26px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="logo">G</div>
+    <div class="brand">GLOBAL TASK HUB</div>
+
+    <h1>Welcome Back!</h1>
+
+    <p class="subtitle">
+        Sign in to your account and continue
+        exploring online opportunities.
+    </p>
+
+    <form id="loginForm">
+
+        <div class="field">
+            <div class="phone">
+                <span>+254</span>
+                <input
+                    type="tel"
+                    id="phone"
+                    placeholder="Phone number"
+                    maxlength="9"
+                    pattern="[17][0-9]{8}"
+                    required>
+            </div>
+        </div>
+
+        <div class="field password-box">
+            <input
+                type="password"
+                id="password"
+                placeholder="Enter your password"
+                required>
+
+            <span class="eye" onclick="togglePassword()">👁</span>
+        </div>
+
+        <div class="forgot">
+            <a href="#" onclick="forgotPassword(event)">
+                Forgot password?
+            </a>
+        </div>
+
+        <button type="submit" class="login-btn" id="loginBtn">
+            Sign In →
+        </button>
+
+    </form>
+
+    <p id="message"></p>
+
+    <p class="signup">
+        Don't have an account?
+        <a href="Register.html">Create Account</a>
+    </p>
+
+</div>
+
+<script>
+function togglePassword() {
+    const password = document.getElementById("password");
+
+    password.type =
+        password.type === "password" ? "text" : "password";
+}
+
+function forgotPassword(event) {
+    event.preventDefault();
+
+    document.getElementById("message").textContent =
+        "Password recovery is not available yet.";
+}
+
+document.getElementById("loginForm").addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const phone = document.getElementById("phone").value.trim();
+    const password = document.getElementById("password").value;
+    const message = document.getElementById("message");
+    const button = document.getElementById("loginBtn");
+
+    if (!/^[17][0-9]{8}$/.test(phone)) {
+        message.textContent = "Enter a valid Kenyan phone number.";
+        return;
+    }
+
+    if (!password) {
+        message.textContent = "Please enter your password.";
+        return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Signing in...";
+    message.textContent = "Checking your account...";
+
+    try {
+
+        const response = await fetch("http://localhost:5001/api/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                phone: "+254" + phone,
+                password: password
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || result.success !== true) {
+            throw new Error(result.message || "Login failed.");
+        }
+
+        // Keep the token in memory for this page only.
+        // Do not treat a successful login as payment activation.
+        sessionStorage.setItem("gth_token", result.token);
+
+        message.style.color = "green";
+        message.textContent = "Login successful!";
+
+        window.location.href = "Activation.html";
+
+    } catch (error) {
+
+        message.style.color = "red";
+        message.textContent = error.message || "Could not connect to the server.";
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "Sign In →";
+
+    }
+
+});
+</script>
+
+</body>
+</html>

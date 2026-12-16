@@ -1,0 +1,485 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #0d1423;
+  color: #ffffff;
+  font-family: Arial, sans-serif;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 5%;
+  background: #111c2e;
+  border-bottom: 1px solid #26344b;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  background: linear-gradient(135deg, #20d5a1, #368bfa);
+  color: #071521;
+  width: 43px;
+  height: 43px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.brand h2 {
+  font-size: 14px;
+}
+
+.brand small {
+  color: #9eacc1;
+  font-size: 11px;
+}
+
+.profile {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #42516a;
+  background: #26344b;
+  color: white;
+}
+
+.container {
+  width: 92%;
+  max-width: 1150px;
+  margin: 25px auto 110px;
+}
+
+.welcome {
+  background: linear-gradient(110deg, #1a2b45, #202c48);
+  border: 1px solid #30415d;
+  border-radius: 18px;
+  padding: 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.welcome span {
+  color: #61d9bd;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+.welcome h1 {
+  font-size: 26px;
+  margin: 10px 0;
+}
+
+.welcome p {
+  color: #b3bfd1;
+  font-size: 13px;
+}
+
+.star {
+  color: #5ce0c1;
+  font-size: 48px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+}
+
+.stat {
+  padding: 20px;
+  border-radius: 15px;
+  min-height: 130px;
+  color: #081522;
+}
+
+.stat span {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.stat h2 {
+  font-size: 20px;
+  margin: 13px 0 8px;
+}
+
+.stat small {
+  font-size: 11px;
+}
+
+.green {
+  background: linear-gradient(135deg, #5de5b3, #2dc99a);
+}
+
+.blue {
+  background: linear-gradient(135deg, #75bbff, #478cf0);
+}
+
+.red {
+  background: linear-gradient(135deg, #ffa0a0, #f16d7b);
+}
+
+.purple {
+  background: linear-gradient(135deg, #c4a5ff, #9872ed);
+}
+
+.activities {
+  margin-top: 35px;
+}
+
+.activities h2 {
+  font-size: 20px;
+  margin-bottom: 18px;
+}
+
+.task-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 13px;
+}
+
+.task-grid button {
+  min-height: 115px;
+  border: 1px solid #2c3a52;
+  border-radius: 15px;
+  background: #172237;
+  color: white;
+  font-size: 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 15px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.task-grid button:hover {
+  background: #22334e;
+  transform: translateY(-3px);
+}
+
+.task-grid b {
+  font-size: 12px;
+}
+
+.bottom-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+  margin-top: 22px;
+}
+
+.panel {
+  background: #172237;
+  border: 1px solid #2c3a52;
+  border-radius: 15px;
+  padding: 22px;
+}
+
+.panel h2 {
+  font-size: 17px;
+  margin-bottom: 12px;
+}
+
+.panel p {
+  color: #aebbd0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.primary {
+  margin-top: 17px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(90deg, #22c99d, #438ef1);
+  color: #071521;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.navigation {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: #111c2e;
+  border-top: 1px solid #2c3a52;
+  display: flex;
+  justify-content: center;
+  gap: 55px;
+  padding: 13px;
+}
+
+.navigation button {
+  border: none;
+  background: none;
+  color: #aab7ca;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 19px;
+  cursor: pointer;
+}
+
+.navigation span {
+  font-size: 10px;
+}
+
+@media (max-width: 800px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .task-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .navigation {
+    justify-content: space-around;
+    gap: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .container {
+    width: 94%;
+  }
+
+  .welcome {
+    padding: 20px;
+  }
+
+  .welcome h1 {
+    font-size: 21px;
+  }
+
+  .bottom-panels {
+    grid-template-columns: 1fr;
+  }
+
+  .task-grid {
+    gap: 9px;
+  }
+
+  .task-grid button {
+    padding: 11px;
+    min-height: 105px;
+  }
+
+  .stat {
+    padding: 14px;
+  }
+
+  .stat h2 {
+    font-size: 17px;
+  }
+}
+/* GLOBAL TASK HUB/ WELCOME PAGE */
+
+.welcome-screen {
+    min-height: 100vh;
+    background: #0d1423;
+    color: white;
+    text-align: center;
+    padding: 35px 20px;
+    box-sizing: border-box;
+}
+
+.welcome-screen h1 {
+    color: #5de5b3;
+    font-size: 32px;
+    font-weight: bold;
+    margin-bottom: 12px;
+}
+
+.welcome-screen p {
+    color: #c5cede;
+    font-size: 16px;
+    margin-bottom: 30px;
+}
+
+.welcome-gallery {
+    max-width: 1000px;
+    margin: auto;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+}
+
+.welcome-gallery img {
+    width: 100%;
+    height: 240px;
+    object-fit: contain;
+    background: #172237;
+    border-radius: 14px;
+    padding: 8px;
+    box-sizing: border-box;
+}
+
+.welcome-screen button {
+    margin: 25px 8px 0;
+    padding: 14px 28px;
+    border: none;
+    border-radius: 9px;
+    background: #5de5b3;
+    color: #0d1423;
+    font-weight: bold;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.welcome-screen button:last-child {
+    background: #75bbff;
+}
+
+@media (min-width: 750px) {
+    .welcome-gallery {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+.register-button {
+  display: inline-block;
+  background: #5de5b3;
+  color: #0d1423;
+  padding: 15px 25px;
+  border: none;
+  border-radius: 10px;
+  font-weight: bold;
+  text-decoration: none;
+  font-size: 15px;
+  margin: 15px auto;
+  cursor: pointer;
+}
+
+.register-button:hover {
+  background: #75bbff;
+}
+
+.welcome-card {
+  background: #172237;
+  padding: 15px;
+  border-radius: 12px;
+  margin: 15px 0;
+}
+
+.welcome-card img {
+  width: 100%;
+  border-radius: 10px;
+}
+#welcomePage ~ .menu-toggle,
+#welcomePage ~ .side-menu {
+  display: none;
+}
+/* Keep dashboard menu hidden initially */
+.menu-toggle,
+.side-menu {
+  display: none;
+}
+
+#dashboardContent .menu-toggle {
+  display: block;
+}
+
+#dashboardContent .side-menu {
+  display: block;
+}
+/* Hide dashboard until visitor enters */
+#dashboardContent {
+  display: none;
+}
+
+/* Show dashboard when activated */
+#dashboardContent.active {
+  display: block;
+}
+/* Add space between welcome page images */
+.welcome-gallery {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    margin-top: 25px;
+    margin-bottom: 30px;
+}
+
+.welcome-card {
+    margin-bottom: 15px;
+}
+
+/* Make registration buttons bold */
+.register-button {
+    display: inline-block;
+    font-weight: 900;
+    font-size: 17px;
+    padding: 15px 25px;
+    text-align: center;
+    border-radius: 10px;
+    text-decoration: none;
+    cursor: pointer;
+}
+/* GLOBAL TASK HUB - VERTICAL MENU */
+
+.side-menu {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    width: 260px;
+    padding: 25px 18px;
+    background: #111c2e;
+    min-height: 100vh;
+}
+
+.side-menu h2 {
+    color: #5de5b3;
+    margin-bottom: 20px;
+}
+
+.side-menu a,
+.side-menu > button {
+    display: block;
+    width: 100%;
+    padding: 14px 16px;
+    margin: 0;
+    text-align: left;
+    color: white;
+    background: #172237;
+    border: none;
+    border-radius: 9px;
+    font-size: 15px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.side-menu a:hover,
+.side-menu > button:hover {
+    background: #243a55;
+}
+
+.activity-list {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 12px;
+}
+
+.activity-list a {
+    font-size: 14px;
+    padding: 11px;
+}

@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Task Hub</title>
+<link rel="stylesheet" href="Style.css">
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, sans-serif;
+    background: #0d1423;
+    color: white;
+}
+
+.layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: 240px;
+    background: #111c2e;
+    padding: 25px 18px;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+}
+
+.logo {
+    color: #5de5b3;
+    font-size: 20px;
+    font-weight: bold;
+    margin-bottom: 35px;
+}
+
+.sidebar a {
+    display: block;
+    color: #b8c5d8;
+    text-decoration: none;
+    padding: 14px 12px;
+    border-radius: 9px;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.sidebar a:hover,
+.sidebar a.active {
+    background: #1d2c44;
+    color: #5de5b3;
+}
+
+.main {
+    margin-left: 240px;
+    width: calc(100% - 240px);
+    padding: 25px;
+}
+
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 28px;
+}
+
+.topbar h2 {
+    font-size: 23px;
+}
+
+.profile {
+    background: #172237;
+    padding: 10px 15px;
+    border-radius: 10px;
+}
+
+.welcome {
+    background: linear-gradient(120deg, #172b43, #1b3c4a);
+    padding: 25px;
+    border-radius: 16px;
+    margin-bottom: 25px;
+}
+
+.welcome h2 {
+    color: #5de5b3;
+    margin-bottom: 10px;
+}
+
+.welcome p {
+    color: #c3d0df;
+    line-height: 1.5;
+}
+
+.section-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 28px 0 17px;
+    gap: 10px;
+}
+
+.earnings {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+}
+
+.earning-card {
+    padding: 20px;
+    border-radius: 14px;
+    color: #142033;
+    min-height: 110px;
+}
+
+.earning-card p {
+    font-size: 13px;
+    margin-bottom: 13px;
+}
+
+.earning-card h2 {
+    font-size: 22px;
+}
+
+.green { background: #5de5b3; }
+.blue { background: #75bbff; }
+.red { background: #ffa0a0; }
+.purple { background: #c4a5ff; }
+
+.activity-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+}
+
+.activity-card {
+    background: #172237;
+    border: 1px solid #25334b;
+    padding: 19px;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: 0.2s;
+    min-height: 155px;
+}
+
+.activity-card:hover {
+    transform: translateY(-4px);
+    border-color: #5de5b3;
+    background: #1c2b42;
+}
+
+.activity-icon {
+    font-size: 27px;
+    margin-bottom: 12px;
+}
+
+.activity-card h4 {
+    font-size: 15px;
+    margin-bottom: 8px;
+}
+
+.activity-card p {
+    color: #9eacc0;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.price {
+    color: #5de5b3;
+    font-weight: bold;
+    font-size: 14px;
+    margin-top: 12px;
+}
+
+.search-box {
+    width: 100%;
+    max-width: 350px;
+    padding: 12px 15px;
+    border-radius: 9px;
+    border: 1px solid #34435b;
+    background: #172237;
+    color: white;
+    outline: none;
+}
+
+.activity-tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 17px;
+}
+
+.view-all {
+    color: #5de5b3;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.notice {
+    color: #91a0b5;
+    font-size: 12px;
+    margin-top: 25px;
+    text-align: center;
+}
+
+/* Individual task page */
+
+.task-page {
+    display: none;
+    background: #111c2e;
+    border: 1px solid #293951;
+    border-radius: 16px;
+    padding: 25px;
+    max-width: 700px;
+    margin: 15px auto;
+}
+
+.back-btn {
+    background: #25344c;
+    color: white;
+    border: none;
+    padding: 11px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 25px;
+}
+
+.task-heading {
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+.task-heading .big-icon {
+    font-size: 55px;
+    margin-bottom: 12px;
+}
+
+.task-heading h2 {
+    color: #5de5b3;
+    margin-bottom: 10px;
+}
+
+.task-description {
+    color: #aebbd0;
+    line-height: 1.7;
+    margin-bottom: 22px;
+}
+
+.task-price-box {
+    background: #172237;
+    border: 1px solid #30415a;
+    border-radius: 12px;
+    padding: 22px;
+    text-align: center;
+    margin-bottom: 22px;
+}
+
+.task-price-box p {
+    color: #aebbd0;
+    margin-bottom: 10px;
+}
+
+.task-price-box h1 {
+    color: #5de5b3;
+    font-size: 34px;
+}
+
+.payment-box {
+    background: #172237;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.payment-box h3 {
+    margin-bottom: 15px;
+}
+
+.payment-box label {
+    display: block;
+    color: #cbd5e1;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+.payment-box input {
+    width: 100%;
+    padding: 13px;
+    border-radius: 8px;
+    border: 1px solid #34435b;
+    background: #0d1423;
+    color: white;
+    outline: none;
+    margin-bottom: 15px;
+}
+
+.pay-btn {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 9px;
+    background: #5de5b3;
+    color: #102033;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.pay-btn:hover {
+    background: #42c99a;
+}
+
+.payment-note {
+    color: #9eacc0;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-top: 15px;
+}
+
+.bottom-nav {
+    display: none;
+}
+
+@media (max-width: 1000px) {
+    .earnings {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .activity-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 650px) {
+    .sidebar {
+        display: none;
+    }
+
+    .main {
+        margin-left: 0;
+        width: 100%;
+        padding: 17px;
+        padding-bottom: 90px;
+    }
+
+    .topbar h2 {
+        font-size: 19px;
+    }
+
+    .earnings {
+        gap: 10px;
+    }
+
+    .earning-card {
+        padding: 15px;
+    }
+
+    .earning-card h2 {
+        font-size: 19px;
+    }
+
+    .activity-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+    }
+
+    .activity-card {
+        padding: 14px;
+        min-height: 160px;
+    }
+
+    .activity-card h4 {
+        font-size: 13px;
+    }
+
+    .activity-tools {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .search-box {
+        max-width: 100%;
+    }
+
+    .task-page {
+        padding: 18px;
+    }
+
+    .bottom-nav {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #111c2e;
+        justify-content: space-around;
+        padding: 13px 5px;
+        border-top: 1px solid #26354c;
+        z-index: 10;
+    }
+
+    .bottom-nav a {
+        text-decoration: none;
+        color: #b8c5d8;
+        font-size: 11px;
+        text-align: center;
+    }
+
+    .bottom-nav span {
+        display: block;
+        font-size: 19px;
+        margin-bottom: 4px;
+    }
+}
+</style>
+</head>
+
+<body>
+  
+  <section id="welcomePage" class="welcome-screen">
+
+  <h1>GLOBAL TASK HUB</h1>
+
+  <h2>Chat na Wazungu, Hotel Reviews na AI Training!</h2>
+  <p>Explore online tasks and earning opportunities.</p>
+  <p><strong>Kuanza ni KSh 100 tu!</strong></p>
+
+  <a href="Register.html" class="register-button">
+    PRESS HERE TO CREATE AN ACCOUNT
+  </a>
+  <p>Unda account na KSh 100 uanze kazi.</p>
+
+  <div class="welcome-gallery">
+
+    <div class="welcome-card">
+      <img src="Images/Welcome-chat.jpg.jpeg" alt="People chatting">
+      <h3>2. Hapa unachart na Wazungu!</h3>
+    </div>
+
+    <div class="welcome-card">
+      <img src="Images/Earnings.jpg.jpeg" alt="Earnings example">
+      <h3>3. Kwa hotel una-review ndo utoe doo poa!</h3>
+    </div>
+
+    <div class="welcome-card">
+      <img src="Images/Mpesa.jpg.jpeg" alt="M-Pesa example">
+      <h3>Angalia taarifa za malipo kupitia M-Pesa.</h3>
+    </div>
+
+  </div>
+
+  <h2>To Register, Press Here</h2>
+  <a href="Register.html" class="register-button">
+    REGISTER NOW
+  </a>
+
+  <p>Loan options may be available to eligible active members, subject to approval and terms.</p>
+
+</section>
+
+<div class="layout" id="dashboardLayout" style="display: none;">
+
+<aside class="sidebar">
+    <div class="logo">GLOBAL TASK HUB</div>
+    <a href="#" class="active" onclick="showDashboard()">🏠 Dashboard</a>
+    <a href="#activities" onclick="showDashboard()">📋 All Activities</a>
+    <a href="#wallet">💰 My Wallet</a>
+    <a href="#withdrawals">💳 Withdrawals</a>
+    <a href="#transactions">📊 Transactions</a>
+    <a href="#referrals">👥 Referrals</a>
+    <a href="#notifications">🔔 Notifications</a>
+    <a href="#profile">👤 My Profile</a>
+    <a href="#support">💬 Support</a>
+</aside>
+
+<main class="main">
+
+<div class="topbar">
+    <h2>Dashboard</h2>
+    <div class="profile">👤 My Account</div>
+</div>
+
+<!-- DASHBOARD -->
+
+<div id="dashboardContent">
+  <!-- LEFT HAMBURGER MENU -->
+<button class="menu-toggle" onclick="toggleMenu()">☰</button>
+
+<div id="sideMenu" class="side-menu">
+
+  <h2>GLOBAL TASK HUB</h2>
+
+  <a href="#" onclick="showDashboard()">Dashboard</a>
+
+  <button onclick="toggleActivities()">
+    All Activities <span>⌄</span>
+  </button>
+
+  <div id="activityList" class="activity-list">
+    <a href="#">AI Training</a>
+    <a href="#">Walk and Earn</a>
+    <a href="#">App Rating</a>
+    <a href="#">Hotel Reviews</a>
+    <a href="#">Paid Surveys</a>
+    <a href="#">YouTube Tasks</a>
+    <a href="#">TikTok Tasks</a>
+    <a href="#">Teach Swahili</a>
+    <a href="#">Product Reviews</a>
+    <a href="#">App Testing</a>
+    <a href="#">Online Learning and Quizzes</a>
+    <a href="#">Daily Rewards</a>
+    <a href="#">Spin and Rewards</a>
+    <a href="#">Chat With Foreigners</a>
+    <a href="#">Forex Learning</a>
+    <a href="#">Forex Signals</a>
+    <a href="#">Freelancing</a>
+    <a href="#">Online Writing</a>
+  </div>
+
+  <a href="#">My Wallet</a>
+  <a href="#">Withdrawal</a>
+  <a href="#">Transaction</a>
+  <a href="#">Referrals</a>
+  <a href="#">Notification</a>
+  <a href="#">My Profile</a>
+  <a href="#">Support</a>
+
+</div>
+
+    <section class="welcome">
+        <h2>Welcome to Global Task Hub!</h2>
+        <p>
+            Discover online activities, complete tasks and
+            track your progress from one dashboard.
+        </p>
+    </section>
+
+    <div class="section-title">
+        <h3>My Earnings Overview</h3>
+    </div>
+
+    <section class="earnings">
+        <div class="earning-card green">
+            <p>Total Earnings</p>
+            <h2>KES 0.00</h2>
+        </div>
+
+        <div class="earning-card blue">
+            <p>Available Balance</p>
+            <h2>KES 0.00</h2>
+        </div>
+
+        <div class="earning-card red">
+            <p>Total Withdrawn</p>
+            <h2>KES 0.00</h2>
+        </div>
+
+        <div class="earning-card purple">
+            <p>Referral Earnings</p>
+            <h2>KES 0.00</h2>
+        </div>
+    </section>
+
+    <section id="activities">
+
+        <div class="section-title">
+            <h3>Explore Activities</h3>
+            <a href="#all-activities" class="view-all">View All 18 →</a>
+        </div>
+
+        <div class="activity-tools">
+            <p style="color:#aebbd0;font-size:13px;">
+                Select an activity to view its access fee
+            </p>
+
+            <input
+                type="text"
+                id="activitySearch"
+                class="search-box"
+                placeholder="Search activities..."
+                oninput="searchActivities()"
+            >
+        </div>
+
+        <div class="activity-grid" id="activityGrid"></div>
+
+    </section>
+
+</div>
+
+<!-- INDIVIDUAL TASK ACCESS PAGE -->
+
+<section class="task-page" id="taskPage">
+
+    <button class="back-btn" onclick="showDashboard()">
+        ← Back to Dashboard
+    </button>
+
+    <div class="task-heading">
+        <div class="big-icon" id="taskIcon">🤖</div>
+        <h2 id="taskTitle">AI Training</h2>
+        <p style="color:#aebbd0;">
+            Global Task Hub Activity
+        </p>
+    </div>
+
+    <p class="task-description" id="taskDescription"></p>
+
+    <div class="task-price-box">
+        <p>Task Access Fee</p>
+        <h1 id="taskPrice">KES 199</h1>
+        <p style="margin-top:10px;font-size:12px;">
+            Pay once to request access to this activity.
+        </p>
+    </div>
+
+    <div class="payment-box">
+        <h3>📱 M-Pesa Payment</h3>
+
+        <label for="phoneNumber">Enter your M-Pesa phone number</label>
+
+        <input
+            type="tel"
+            id="phoneNumber"
+            placeholder="e.g. 0712345678"
+            maxlength="13"
+        >
+
+        <button class="pay-btn" onclick="requestPayment()">
+            Pay with M-Pesa
+        </button>
+
+        <p class="payment-note">
+            Payment is not yet connected. This button is a
+            demonstration only. No money will be charged and
+            no task will be unlocked until secure M-Pesa
+            payment verification is implemented.
+        </p>
+    </div>
+
+</section>
+
+<p class="notice">
+    Global Task Hub © 2026. All rights reserved.
+</p>
+
+</main>
+
+
+<nav class="bottom-nav">
+    <a href="#" onclick="showDashboard()"><span>🏠</span>Home</a>
+    <a href="#activities" onclick="showDashboard()"><span>📋</span>Activities</a>
+    <a href="#wallet"><span>💰</span>Wallet</a>
+    <a href="#referrals"><span>👥</span>Team</a>
+    <a href="#profile"><span>👤</span>Profile</a>
+</nav>
+</div>
+
+<script>
+
+const activities = [
+    {
+        name: "AI Training",
+        icon: "🤖",
+        price: 199,
+        description: "Explore artificial intelligence training. Learn about AI tools, complete guided learning activities and follow the instructions provided for each assignment."
+    },
+    {
+        name: "Walk and Earn",
+        icon: "🚶",
+        price: 99,
+        description: "Explore walking activities and challenges. Follow the activity instructions and track your participation."
+    },
+    {
+        name: "App Rating",
+        icon: "⭐",
+        price: 149,
+        description: "Explore app rating activities. Test eligible applications and provide honest feedback based on your experience."
+    },
+    {
+        name: "Hotel Reviews",
+        icon: "🏨",
+        price: 299,
+        description: "Explore hotel review activities. Share genuine feedback about accommodation and hospitality experiences."
+    },
+    {
+        name: "Paid Surveys",
+        icon: "📝",
+        price: 99,
+        description: "Explore available surveys and answer questions honestly according to each survey's instructions."
+    },
+    {
+        name: "YouTube Tasks",
+        icon: "▶️",
+        price: 199,
+        description: "Explore YouTube-related assignments, including eligible content review and feedback activities."
+    },
+    {
+        name: "TikTok Tasks",
+        icon: "🎵",
+        price: 149,
+        description: "Explore TikTok-related activities and complete eligible assignments according to their instructions."
+    },
+    {
+        name: "Teach Swahili",
+        icon: "🗣️",
+        price: 249,
+        description: "Share your Swahili language knowledge through language practice, explanations and learning activities."
+    },
+    {
+        name: "Product Reviews",
+        icon: "📦",
+        price: 199,
+        description: "Explore product review assignments and provide honest feedback about products you have actually used."
+    },
+    {
+        name: "App Testing",
+        icon: "📱",
+        price: 299,
+        description: "Explore application testing assignments. Follow test instructions and report your experience and findings."
+    },
+    {
+        name: "Online Learning and Quizzes",
+        icon: "📚",
+        price: 149,
+        description: "Access learning activities and quizzes designed to help you develop knowledge and test your understanding."
+    },
+    {
+        name: "Daily Rewards",
+        icon: "🎁",
+        price: 99,
+        description: "Explore daily participation activities and check the available reward rules and requirements."
+    },
+    {
+        name: "Spin and Rewards",
+        icon: "🎡",
+        price: 199,
+        description: "Explore the spin and rewards activity. Review its rules and any applicable reward conditions."
+    },
+    {
+        name: "Chat With Foreigners",
+        icon: "🌍",
+        price: 249,
+        description: "Explore opportunities to communicate with people from different countries through language and cultural exchange."
+    },
+    {
+        name: "Forex Learning",
+        icon: "📈",
+        price: 399,
+        description: "Learn foreign exchange fundamentals, currency pairs, market terminology and trading risk management."
+    },
+    {
+        name: "Forex Signals",
+        icon: "📊",
+        price: 500,
+        description: "Explore educational market analysis and signal information. Signals are not guaranteed profits and trading involves risk."
+    },
+    {
+        name: "Freelancing",
+        icon: "💻",
+        price: 299,
+        description: "Explore freelance work opportunities, skills, client communication and online work assignments."
+    },
+    {
+        name: "Online Writing",
+        icon: "✍️",
+        price: 199,
+        description: "Explore online writing activities, writing instructions and eligible content assignments."
+    }
+];
+
+const activityGrid = document.getElementById("activityGrid");
+
+function displayActivities() {
+    activityGrid.innerHTML = "";
+
+    activities.forEach((activity, index) => {
+        const card = document.createElement("div");
+        card.className = "activity-card";
+
+        card.innerHTML = `
+            <div class="activity-icon">${activity.icon}</div>
+            <h4>${activity.name}</h4>
+            <p>${activity.description}</p>
+            <div class="price">Access Fee: KES ${activity.price}</div>
+        `;
+
+        card.addEventListener("click", () => {
+            openActivity(index);
+        });
+
+        activityGrid.appendChild(card);
+    });
+}
+
+function openActivity(index) {
+    const activity = activities[index];
+
+    document.getElementById("dashboardContent").style.display = "none";
+    document.getElementById("taskPage").style.display = "block";
+
+    document.getElementById("taskIcon").textContent = activity.icon;
+    document.getElementById("taskTitle").textContent = activity.name;
+    document.getElementById("taskDescription").textContent = activity.description;
+    document.getElementById("taskPrice").textContent =
+        "KES " + activity.price;
+
+    document.getElementById("phoneNumber").value = "";
+
+    window.scrollTo(0, 0);
+}
+
+function showDashboard() {
+    document.getElementById("welcomePage").style.display = "none";
+    document.getElementById("dashboardContent").style.display = "block";
+    document.getElementById("dashboardLayout").style.display = "block";
+    document.getElementById("taskPage").style.display = "none";
+
+    const menu = document.getElementById("sideMenu");
+    if (menu) {
+        menu.classList.remove("open");
+    }
+
+    window.scrollTo(0, 0);
+}
+function searchActivities() {
+    const search = document
+        .getElementById("activitySearch")
+        .value.toLowerCase();
+
+    const cards = document.querySelectorAll(".activity-card");
+
+    cards.forEach(card => {
+        card.style.display =
+            card.innerText.toLowerCase().includes(search)
+            ? "block"
+            : "none";
+    });
+}
+
+function requestPayment() {
+    const phone = document.getElementById("phoneNumber").value.trim();
+
+    if (!/^(?:\+254|254|0)7\d{8}$|^(?:\+254|254|0)1\d{8}$/.test(phone)) {
+        alert("Please enter a valid Kenyan M-Pesa phone number.");
+        return;
+    }
+
+    alert(
+        "The M-Pesa payment service is not connected yet. " +
+        "No payment has been made. We will connect secure payment " +
+        "processing before accepting real payments."
+    );
+}
+
+displayActivities();
+
+</script>
+<script src="App.js"></script>
+
+</body>
+</html>

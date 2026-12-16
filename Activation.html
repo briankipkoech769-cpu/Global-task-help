@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Global Task Hub - Account Status</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: linear-gradient(120deg,#7513a6,#a020bd,#39105f,#190b35);
+}
+
+.activation-card {
+    width: 100%;
+    max-width: 480px;
+    background: white;
+    padding: 40px 30px;
+    border-radius: 25px;
+    text-align: center;
+    box-shadow: 0 10px 35px rgba(0,0,0,.25);
+}
+
+.logo {
+    width: 65px;
+    height: 65px;
+    margin: 0 auto 12px;
+    display: grid;
+    place-items: center;
+    border-radius: 18px;
+    background: linear-gradient(135deg,#147eae,#8731a8);
+    color: white;
+    font-size: 30px;
+    font-weight: bold;
+}
+
+.brand {
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    color: #777;
+    margin-bottom: 28px;
+}
+
+h1 {
+    font-size: 27px;
+    color: #333;
+    margin-bottom: 12px;
+}
+
+.description {
+    color: #777;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 25px;
+}
+
+.status {
+    background: #f5edfa;
+    border-radius: 15px;
+    padding: 22px;
+    margin-bottom: 22px;
+}
+
+.status h2 {
+    color: #7b20a5;
+    font-size: 22px;
+    margin: 10px 0;
+}
+
+.status p {
+    color: #666;
+    font-size: 14px;
+}
+
+button {
+    width: 100%;
+    padding: 17px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(90deg,#1688b5,#7415a5);
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.notice {
+    color: #777;
+    font-size: 12px;
+    margin-top: 18px;
+    line-height: 1.5;
+}
+
+.back {
+    display: inline-block;
+    margin-top: 22px;
+    color: #7622a1;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+#message {
+    color: #b42318;
+    font-size: 13px;
+    margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="activation-card">
+
+    <div class="logo">G</div>
+    <div class="brand">GLOBAL TASK HUB</div>
+
+    <h1>Account Status</h1>
+
+    <p class="description">
+        Welcome to Global Task Hub. Your account information
+        is being checked.
+    </p>
+
+    <div class="status">
+        <p>YOUR ACCOUNT</p>
+        <h2 id="statusText">Checking...</h2>
+        <p id="userDetails">Please wait.</p>
+    </div>
+
+    <button id="continueButton" disabled>
+        Continue to Dashboard
+    </button>
+
+    <p id="message"></p>
+
+    <p class="notice">
+        Development access only. This does not activate your
+        account or verify a payment. Payment processing will
+        only be enabled after a secure payment system is implemented.
+    </p>
+
+    <a href="login.html" class="back">Back to Sign In</a>
+
+</div>
+
+<script>
+async function checkAccount() {
+    const token = sessionStorage.getItem("gth_token");
+    const message = document.getElementById("message");
+    const button = document.getElementById("continueButton");
+
+    if (!token) {
+        window.location.href = "login.html";
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            "http://localhost:5001/api/me",
+            {
+                headers: {
+                    "Authorization": "Bearer " + token
+                }
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            sessionStorage.removeItem("gth_token");
+            window.location.href = "login.html";
+            return;
+        }
+
+        const user = result.user;
+
+        document.getElementById("statusText").textContent =
+            user.activated ? "Activated" : "Not Activated";
+
+        document.getElementById("userDetails").textContent =
+            "Welcome, " + user.username +
+            ". Registered phone: " + user.phone;
+
+        button.disabled = false;
+
+        button.addEventListener("click", function() {
+            window.location.href = "Dashboard.html";
+        });
+
+    } catch (error) {
+        console.error(error);
+        message.textContent =
+            "Could not connect to the server. Please try again.";
+    }
+}
+
+checkAccount();
+</script>
+
+</body>
+</html>
