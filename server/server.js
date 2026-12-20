@@ -1,149 +1,57 @@
-console.log("THIS IS THE GLOBAL TASK HUB SERVER FILE");
-
 require('dotenv').config({
-    path: require('path').join(__dirname, '.env')
+    path: require('path').resolve(__dirname, '../.env')
 });
 
 const express = require('express');
 const cors = require('cors');
 const twilio = require('twilio');
-const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { randomUUID } = require('node:crypto');
+const { createMysqlPool, ensureSchema } = require('./database');
+const { getAllowedOrigins } = require('./cors-config');
+const hotelReviewTasks = require('../shared/hotel-review-tasks.json');
+const { validateProductionConfig } = require('./deployment-config');
+const {
+    isValidInternationalPhone,
+    isValidTaskSubmission
+} = require('./validation');
+const {
+    MpesaError,
+    getCallbackMetadata,
+    getMpesaConfig,
+    initiateStkPush,
+    normalizeMpesaPhone,
+    queryStkStatus
+} = require('./mpesa');
 
 const app = express();
-app.get('/check-route', (req, res) => {
-    res.send('ROUTING WORKS');
-});
-console.log("EXPRESS VERSION:", require('express/package.json').version);
+const deploymentErrors = validateProductionConfig(process.env);
+if (deploymentErrors.length) {
+    throw new Error(`Invalid production configuration:\n- ${deploymentErrors.join('\n- ')}`);
+}
+const allowedOrigins = getAllowedOrigins();
+const jwtSecret = process.env.JWT_SECRET || process.env.SESSION_SECRET;
+const registrationFeeKes = 100;
+const taskAccessFeeKes = 80;
+const hotelReviewTasksEnabled =
+    process.env.NODE_ENV !== 'production' ||
+    process.env.HOTEL_REVIEW_TASKS_ENABLED === 'true';
 
-app.use(cors());
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error('Origin not allowed by CORS.'));
+    }
+}));
 app.use(express.json());
 
-// DATABASE
-const db = new Database(
-    require('path').join(__dirname, 'globaltaskhub.db')
-);
-
-db.pragma('journal_mode = WAL');
-
-db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT NOT NULL,
-        country TEXT NOT NULL,
-        phone TEXT NOT NULL UNIQUE,
-        password TEXT NOT NULL,
-        activated INTEGER DEFAULT 0,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-`);
-// ADD USER ROLES SAFELY
-
-const userColumns = db.prepare(
-    "PRAGMA table_info(users)"
-).all();
-
-const roleColumnExists = userColumns.some(
-    column => column.name === "role"
-);
-
-if (!roleColumnExists) {
-    db.exec(`
-        ALTER TABLE users
-        ADD COLUMN role TEXT NOT NULL DEFAULT 'user'
-    `);
-}
-
-console.log("User roles system ready");
-// ADMINISTRATOR ACCOUNT STATUS
-
-const statusColumnExists = db.prepare(
-    "PRAGMA table_info(users)"
-).all().some(column => column.name === "status");
-
-if (!statusColumnExists) {
-    db.exec(`
-        ALTER TABLE users
-        ADD COLUMN status TEXT NOT NULL DEFAULT 'active'
-    `);
-}
-
-console.log("Administrator status system ready");
-// ADMINISTRATOR PERMISSIONS TABLE
-
-db.exec(`
-    CREATE TABLE IF NOT EXISTS admin_permissions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        permission TEXT NOT NULL,
-        UNIQUE(user_id, permission),
-        FOREIGN KEY (user_id) REFERENCES users(id)
-    );
-`);
-
-console.log("Administrator permissions system ready");
-console.log('Database connected successfully');
-// TASK DATABASE TABLES
-
-db.exec(`
-    CREATE TABLE IF NOT EXISTS tasks (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL,
-        instructions TEXT NOT NULL,
-        reward_amount INTEGER NOT NULL,
-        currency TEXT NOT NULL DEFAULT 'KES',
-        status TEXT NOT NULL DEFAULT 'draft',
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS task_submissions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER NOT NULL,
-        task_id INTEGER NOT NULL,
-        submission TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        review_note TEXT,
-        submitted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        reviewed_at DATETIME,
-        FOREIGN KEY (user_id) REFERENCES users(id),
-        FOREIGN KEY (task_id) REFERENCES tasks(id),
-        UNIQUE(user_id, task_id)
-    );
-`);
-
-console.log('Task database tables ready');
-db.prepare(`
-    INSERT INTO tasks (
-        title, description, instructions,
-        reward_amount, currency, status
-    )
-    SELECT ?, ?, ?, ?, ?, ?
-    WHERE NOT EXISTS (
-        SELECT 1 FROM tasks WHERE title = ?
-    )
-`).run(
-    'AI Training',
-    'Practice task for testing the submission system.',
-    'Write a short explanation of how artificial intelligence can help people learn.',
-    0,
-    'KES',
-    'available',
-    'AI Training'
-);
-
-console.log('Test task record ready');
-// TWILIO
-console.log('Twilio credentials:', {
-    accountSid: !!process.env.TWILIO_ACCOUNT_SID,
-    apiKey: !!process.env.TWILIO_API_KEY,
-    apiSecret: !!process.env.TWILIO_API_SECRET,
-    phoneNumber: !!process.env.TWILIO_PHONE_NUMBER
-});
+const pool = createMysqlPool();
 
 let client = null;
-
 if (
     process.env.TWILIO_ACCOUNT_SID &&
     process.env.TWILIO_API_KEY &&
@@ -153,16 +61,18 @@ if (
     client = twilio(
         process.env.TWILIO_API_KEY,
         process.env.TWILIO_API_SECRET,
-        {
-            accountSid: process.env.TWILIO_ACCOUNT_SID
-        }
+        { accountSid: process.env.TWILIO_ACCOUNT_SID }
     );
 }
 
-// HOME ROUTE
 app.get('/', (req, res) => {
-    res.send('GLOBAL TASK HUB SERVER 5001 - CORRECT FILE');
+    res.send('GLOBAL TASK HUB API');
 });
+
+app.get('/check-route', (req, res) => {
+    res.send('ROUTING WORKS');
+});
+
 app.get('/api/test', (req, res) => {
     res.json({
         success: true,
@@ -170,12 +80,42 @@ app.get('/api/test', (req, res) => {
     });
 });
 
-// REGISTER ROUTE
+app.get('/api/health', async (req, res) => {
+    try {
+        await pool.execute('SELECT 1');
+        return res.json({ success: true, status: 'ready' });
+    } catch (error) {
+        console.error('Readiness check failed:', error.message);
+        return res.status(503).json({
+            success: false,
+            status: 'not_ready'
+        });
+    }
+});
+
+app.get('/api/payments/pricing', (req, res) => {
+    return res.json({
+        success: true,
+        registrationFee: registrationFeeKes,
+        taskAccessFee: taskAccessFeeKes,
+        currency: 'KES'
+    });
+});
+
 app.post('/api/register', async (req, res) => {
     try {
         const { username, country, phone, password } = req.body;
 
-        if (!username || !country || !phone || !password) {
+        if (
+            typeof username !== 'string' ||
+            typeof country !== 'string' ||
+            typeof phone !== 'string' ||
+            typeof password !== 'string' ||
+            !username.trim() ||
+            !country.trim() ||
+            !phone.trim() ||
+            !password
+        ) {
             return res.status(400).json({
                 success: false,
                 message: 'Please complete all fields.'
@@ -189,10 +129,18 @@ app.post('/api/register', async (req, res) => {
             });
         }
 
-        if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+        if (!isValidInternationalPhone(phone.trim())) {
             return res.status(400).json({
                 success: false,
                 message: 'Enter a valid international phone number.'
+            });
+        }
+        try {
+            normalizeMpesaPhone(phone.trim());
+        } catch {
+            return res.status(400).json({
+                success: false,
+                message: 'Registration checkout requires a valid Kenyan M-Pesa phone number.'
             });
         }
 
@@ -202,50 +150,168 @@ app.post('/api/register', async (req, res) => {
                 message: 'Password must have at least 8 characters.'
             });
         }
+        if (!jwtSecret) {
+            return res.status(500).json({
+                success: false,
+                message: 'Login security is not configured.'
+            });
+        }
+        try {
+            getMpesaConfig();
+        } catch (error) {
+            return res.status(503).json({
+                success: false,
+                message: error.message
+            });
+        }
 
-        const existingUser = db.prepare(
-            'SELECT id FROM users WHERE phone = ?'
-        ).get(phone);
+        const normalizedPhone = phone.trim();
+        const [existingUsers] = await pool.execute(
+            'SELECT id, password, registration_paid FROM users WHERE phone = ?',
+            [normalizedPhone]
+        );
+        let userId;
+        if (existingUsers.length) {
+            const existing = existingUsers[0];
+            if (Boolean(existing.registration_paid)) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'This phone number is already registered. Please sign in.'
+                });
+            }
+            if (!(await bcrypt.compare(password, existing.password))) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'This phone has a pending registration. Use its original password or contact support.'
+                });
+            }
+            userId = Number(existing.id);
+        } else {
+            const hashedPassword = await bcrypt.hash(password, 12);
+            const [result] = await pool.execute(
+                `INSERT INTO users
+                 (username, country, phone, password, registration_paid)
+                 VALUES (?, ?, ?, ?, 0)`,
+                [username.trim(), country.trim(), normalizedPhone, hashedPassword]
+            );
+            userId = Number(result.insertId);
+        }
 
-        if (existingUser) {
+        const [pendingPayments] = await pool.execute(
+            `SELECT payment_id, amount, status
+             FROM payments
+             WHERE user_id = ? AND kind = 'registration'
+               AND status IN ('initiating', 'pending')
+             ORDER BY created_at DESC LIMIT 1`,
+            [userId]
+        );
+        if (pendingPayments.length) {
+            const payment = pendingPayments[0];
+            return res.status(202).json({
+                success: true,
+                message: 'Your registration payment is already being processed.',
+                paymentId: payment.payment_id,
+                statusToken: createPaymentStatusToken(payment.payment_id, userId),
+                status: payment.status,
+                amount: Number(payment.amount),
+                currency: 'KES'
+            });
+        }
+
+        const paymentId = randomUUID();
+        await pool.execute(
+            `INSERT INTO payments
+             (payment_id, user_id, kind, amount, currency, phone, status)
+             VALUES (?, ?, 'registration', ?, 'KES', ?, 'initiating')`,
+            [paymentId, userId, registrationFeeKes, normalizedPhone]
+        );
+        const payment = {
+            paymentId,
+            userId,
+            kind: 'registration',
+            amount: registrationFeeKes,
+            phone: normalizedPhone
+        };
+        const checkout = await startPaymentCheckout(payment);
+        if (checkout.status === 'failed') {
+            return res.status(502).json({
+                success: false,
+                message: checkout.message
+            });
+        }
+        return res.status(202).json({
+            success: true,
+            message: checkout.status === 'pending'
+                ? 'Check your phone and approve the M-Pesa prompt.'
+                : checkout.message,
+            paymentId,
+            statusToken: createPaymentStatusToken(paymentId, userId),
+            status: checkout.status,
+            amount: registrationFeeKes,
+            currency: 'KES'
+        });
+    } catch (error) {
+        if (error.code === 'ER_DUP_ENTRY') {
             return res.status(409).json({
                 success: false,
                 message: 'This phone number is already registered.'
             });
         }
-
-        const hashedPassword = await bcrypt.hash(password, 12);
-
-        const result = db.prepare(`
-            INSERT INTO users
-            (username, country, phone, password)
-            VALUES (?, ?, ?, ?)
-        `).run(
-            username.trim(),
-            country,
-            phone,
-            hashedPassword
-        );
-
-        return res.status(201).json({
-            success: true,
-            message: 'Account created successfully.',
-            userId: result.lastInsertRowid
-        });
-
-    } catch (error) {
         console.error('Registration error:', error.message);
-
         return res.status(500).json({
             success: false,
             message: 'Registration failed. Please try again.'
         });
     }
 });
-// AUTHENTICATION MIDDLEWARE
-function authenticateToken(req, res, next) {
-    const authHeader = req.headers.authorization;
 
+function createPaymentStatusToken(paymentId, userId) {
+    return jwt.sign(
+        { scope: 'payment_status', paymentId, userId },
+        jwtSecret,
+        { expiresIn: '30m' }
+    );
+}
+
+async function startPaymentCheckout(payment) {
+    let checkout;
+    try {
+        checkout = await initiateStkPush(payment);
+    } catch (error) {
+        if (error instanceof MpesaError && error.definitive) {
+            await pool.execute(
+                `UPDATE payments SET status = 'failed', failure_reason = ?
+                 WHERE payment_id = ? AND status = 'initiating'`,
+                [error.message.slice(0, 255), payment.paymentId]
+            );
+            return { status: 'failed', message: error.message };
+        }
+        console.error('M-Pesa checkout status is uncertain:', error.message);
+        return {
+            status: 'initiating',
+            message: 'We could not confirm the prompt request. Check your phone before trying again.'
+        };
+    }
+
+    try {
+        await pool.execute(
+            `UPDATE payments
+             SET status = 'pending', merchant_request_id = ?, checkout_request_id = ?
+             WHERE payment_id = ? AND status = 'initiating'`,
+            [checkout.merchantRequestId, checkout.checkoutRequestId, payment.paymentId]
+        );
+        return { status: 'pending' };
+    } catch (error) {
+        console.error('Could not save M-Pesa checkout identifiers:', error.message);
+        return {
+            status: 'initiating',
+            message: 'The prompt may have been sent. Check your phone before trying again.'
+        };
+    }
+}
+
+async function authenticateToken(req, res, next) {
+    const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
         return res.status(401).json({
             success: false,
@@ -253,142 +319,422 @@ function authenticateToken(req, res, next) {
         });
     }
 
-    const token = authHeader.split(' ')[1];
-
-    if (!process.env.SESSION_SECRET) {
+    if (!jwtSecret) {
         return res.status(500).json({
             success: false,
             message: 'Login security is not configured.'
         });
     }
 
+    let decoded;
     try {
-        const decoded = jwt.verify(
-            token,
-            process.env.SESSION_SECRET
-        );
-
-        req.userId = decoded.userId;
-        next();
-
-    } catch (error) {
+        decoded = jwt.verify(authHeader.slice(7), jwtSecret);
+    } catch {
         return res.status(401).json({
             success: false,
             message: 'Your session has expired. Please log in again.'
         });
     }
-}
-// MAIN OWNER PROTECTION
-function requireOwner(req, res, next) {
+    if (!Number.isSafeInteger(decoded.userId) || decoded.scope) {
+        return res.status(401).json({
+            success: false,
+            message: 'Your session has expired. Please log in again.'
+        });
+    }
     try {
-        const user = db.prepare(
-            'SELECT role FROM users WHERE id = ?'
-        ).get(req.userId);
+        const [users] = await pool.execute(
+            'SELECT registration_paid FROM users WHERE id = ?',
+            [decoded.userId]
+        );
+        if (!users.length || !Boolean(users[0].registration_paid)) {
+            return res.status(402).json({
+                success: false,
+                message: 'Complete your registration payment before continuing.'
+            });
+        }
+        req.userId = decoded.userId;
+        return next();
+    } catch (error) {
+        console.error('Session account check error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Could not verify your account.'
+        });
+    }
+}
 
-        if (!user || user.role !== 'owner') {
+async function completeConfirmedPayment(paymentId, checkoutRequestId, providerReceipt) {
+    const connection = await pool.getConnection();
+    let transactionStarted = false;
+    try {
+        await connection.beginTransaction();
+        transactionStarted = true;
+        const [payments] = await connection.execute(
+            'SELECT * FROM payments WHERE payment_id = ? FOR UPDATE',
+            [paymentId]
+        );
+        const payment = payments[0];
+        if (
+            !payment ||
+            !['initiating', 'pending'].includes(payment.status) ||
+            (payment.checkout_request_id &&
+                payment.checkout_request_id !== checkoutRequestId)
+        ) {
+            await connection.commit();
+            transactionStarted = false;
+            return;
+        }
+
+        if (payment.task_id) {
+            const [tasks] = await connection.execute(
+                'SELECT status FROM tasks WHERE id = ? FOR UPDATE',
+                [payment.task_id]
+            );
+            const task = tasks[0];
+            const [existingAccess] = await connection.execute(
+                'SELECT id FROM task_access WHERE user_id = ? AND task_id = ?',
+                [payment.user_id, payment.task_id]
+            );
+            if (!task || task.status !== 'available' || existingAccess.length) {
+                await connection.execute(
+                    `UPDATE payments
+                     SET status = 'refund_requested', checkout_request_id = ?,
+                         provider_receipt = ?, paid_at = CURRENT_TIMESTAMP,
+                         failure_reason = ?
+                     WHERE payment_id = ?`,
+                    [
+                        checkoutRequestId,
+                        providerReceipt || null,
+                        !task || task.status !== 'available'
+                            ? 'Task unavailable when payment was confirmed; manual refund review required.'
+                            : 'Task access already existed when payment was confirmed; manual refund review required.',
+                        paymentId
+                    ]
+                );
+            } else {
+                await connection.execute(
+                    `INSERT INTO task_access (user_id, task_id, payment_id)
+                     VALUES (?, ?, ?)`,
+                    [payment.user_id, payment.task_id, paymentId]
+                );
+                await connection.execute(
+                    `UPDATE payments
+                     SET status = 'paid', checkout_request_id = ?,
+                         provider_receipt = ?, paid_at = CURRENT_TIMESTAMP,
+                         failure_reason = NULL
+                     WHERE payment_id = ?`,
+                    [checkoutRequestId, providerReceipt || null, paymentId]
+                );
+            }
+        } else {
+            await connection.execute(
+                'UPDATE users SET registration_paid = 1 WHERE id = ?',
+                [payment.user_id]
+            );
+            await connection.execute(
+                `UPDATE payments
+                 SET status = 'paid', checkout_request_id = ?,
+                     provider_receipt = ?, paid_at = CURRENT_TIMESTAMP,
+                     failure_reason = NULL
+                 WHERE payment_id = ?`,
+                [checkoutRequestId, providerReceipt || null, paymentId]
+            );
+        }
+        await connection.commit();
+        transactionStarted = false;
+    } catch (error) {
+        if (transactionStarted) {
+            await connection.rollback();
+        }
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+async function markPaymentFailed(paymentId, checkoutRequestId, resultCode) {
+    await pool.execute(
+        `UPDATE payments
+         SET status = 'failed', checkout_request_id = COALESCE(checkout_request_id, ?),
+             failure_reason = ?
+         WHERE payment_id = ? AND status IN ('initiating', 'pending')
+           AND (checkout_request_id IS NULL OR checkout_request_id = ?)`,
+        [
+            checkoutRequestId,
+            `M-Pesa did not complete the payment (result ${String(resultCode)}).`,
+            paymentId,
+            checkoutRequestId
+        ]
+    );
+}
+
+async function reconcilePaymentStatus(payment) {
+    if (!payment.checkout_request_id || !['initiating', 'pending'].includes(payment.status)) {
+        return;
+    }
+    const [claimed] = await pool.execute(
+        `UPDATE payments SET last_checked_at = CURRENT_TIMESTAMP
+         WHERE payment_id = ? AND status IN ('initiating', 'pending')
+           AND checkout_request_id = ?
+           AND (last_checked_at IS NULL
+                OR last_checked_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 15 SECOND))`,
+        [payment.payment_id, payment.checkout_request_id]
+    );
+    if (!claimed.affectedRows) {
+        return;
+    }
+
+    try {
+        const result = await queryStkStatus(payment.checkout_request_id);
+        const resultCode = String(result.ResultCode);
+        if (resultCode === '0') {
+            await completeConfirmedPayment(
+                payment.payment_id,
+                payment.checkout_request_id,
+                null
+            );
+        } else if (/^\d+$/.test(resultCode)) {
+            await markPaymentFailed(
+                payment.payment_id,
+                payment.checkout_request_id,
+                resultCode
+            );
+        }
+    } catch (error) {
+        console.error('M-Pesa payment status reconciliation failed:', error.message);
+    }
+}
+
+app.get('/api/payments/:paymentId/status', async (req, res) => {
+    if (!jwtSecret) {
+        return res.status(500).json({
+            success: false,
+            message: 'Login security is not configured.'
+        });
+    }
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({
+            success: false,
+            message: 'A payment status token is required.'
+        });
+    }
+
+    let token;
+    try {
+        token = jwt.verify(authHeader.slice(7), jwtSecret);
+    } catch {
+        return res.status(401).json({
+            success: false,
+            message: 'This payment status link has expired. Start by signing in or registering again.'
+        });
+    }
+    if (
+        token.scope !== 'payment_status' ||
+        token.paymentId !== req.params.paymentId ||
+        !Number.isSafeInteger(token.userId)
+    ) {
+        return res.status(403).json({
+            success: false,
+            message: 'This payment status link is not valid for this payment.'
+        });
+    }
+
+    try {
+        const [payments] = await pool.execute(
+            `SELECT payment_id, kind, amount, currency, status,
+                    checkout_request_id
+             FROM payments WHERE payment_id = ? AND user_id = ?`,
+            [req.params.paymentId, token.userId]
+        );
+        let payment = payments[0];
+        if (!payment) {
+            return res.status(404).json({
+                success: false,
+                message: 'Payment record not found.'
+            });
+        }
+        await reconcilePaymentStatus(payment);
+        const [updatedPayments] = await pool.execute(
+            `SELECT payment_id, kind, amount, currency, status
+             FROM payments WHERE payment_id = ? AND user_id = ?`,
+            [req.params.paymentId, token.userId]
+        );
+        payment = updatedPayments[0];
+        const statusMessages = {
+            initiating: 'M-Pesa is preparing the prompt. Check your phone before trying again.',
+            pending: 'Waiting for M-Pesa to confirm your payment.',
+            paid: 'Payment confirmed.',
+            failed: 'Payment was not completed. You can try again.',
+            refund_requested: 'Payment received, but access could not be granted. A manual refund review has been recorded.'
+        };
+        return res.json({
+            success: true,
+            paymentId: payment.payment_id,
+            purpose: payment.kind,
+            status: payment.status,
+            amount: Number(payment.amount),
+            currency: payment.currency,
+            message: statusMessages[payment.status] || 'Payment status is being checked.'
+        });
+    } catch (error) {
+        console.error('Payment status error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Could not load payment status.'
+        });
+    }
+});
+
+app.post('/api/payments/mpesa/callback', async (req, res) => {
+    const paymentId = req.query.paymentId;
+    const callback = req.body?.Body?.stkCallback;
+    const checkoutRequestId = callback?.CheckoutRequestID;
+    if (
+        typeof paymentId !== 'string' ||
+        typeof checkoutRequestId !== 'string' ||
+        !Number.isInteger(Number(callback?.ResultCode))
+    ) {
+        return res.status(200).json({ ResultCode: 0, ResultDesc: 'Callback received.' });
+    }
+
+    try {
+        const [payments] = await pool.execute(
+            `SELECT payment_id, user_id, task_id, amount, phone, status,
+                    checkout_request_id
+             FROM payments WHERE payment_id = ?`,
+            [paymentId]
+        );
+        const payment = payments[0];
+        if (
+            !payment ||
+            !['initiating', 'pending'].includes(payment.status) ||
+            (payment.checkout_request_id &&
+                payment.checkout_request_id !== checkoutRequestId)
+        ) {
+            return res.status(200).json({ ResultCode: 0, ResultDesc: 'Callback received.' });
+        }
+
+        const metadata = getCallbackMetadata(callback);
+        const callbackResultCode = String(callback.ResultCode);
+        if (callbackResultCode === '0') {
+            let callbackPhone;
+            try {
+                callbackPhone = normalizeMpesaPhone(String(metadata.PhoneNumber || ''));
+            } catch {
+                return res.status(200).json({ ResultCode: 0, ResultDesc: 'Callback received.' });
+            }
+            if (
+                Number(metadata.Amount) !== Number(payment.amount) ||
+                callbackPhone !== normalizeMpesaPhone(payment.phone) ||
+                typeof metadata.MpesaReceiptNumber !== 'string'
+            ) {
+                console.error('M-Pesa callback metadata did not match the pending payment.');
+                return res.status(200).json({ ResultCode: 0, ResultDesc: 'Callback received.' });
+            }
+        }
+
+        const verification = await queryStkStatus(checkoutRequestId);
+        if (
+            String(verification.ResultCode) !== callbackResultCode ||
+            String(verification.ResponseCode) !== '0'
+        ) {
+            return res.status(200).json({ ResultCode: 0, ResultDesc: 'Callback received.' });
+        }
+        if (callbackResultCode === '0') {
+            await completeConfirmedPayment(
+                paymentId,
+                checkoutRequestId,
+                metadata.MpesaReceiptNumber
+            );
+        } else {
+            await markPaymentFailed(paymentId, checkoutRequestId, callbackResultCode);
+        }
+        return res.status(200).json({ ResultCode: 0, ResultDesc: 'Callback received.' });
+    } catch (error) {
+        console.error('M-Pesa callback processing error:', error.message);
+        return res.status(503).json({
+            ResultCode: 1,
+            ResultDesc: 'Payment callback could not be processed.'
+        });
+    }
+});
+
+async function requireOwner(req, res, next) {
+    try {
+        const [users] = await pool.execute(
+            'SELECT role FROM users WHERE id = ?',
+            [req.userId]
+        );
+        if (!users.length || users[0].role !== 'owner') {
             return res.status(403).json({
                 success: false,
                 message: 'Main Owner access required.'
             });
         }
-
-        next();
-
+        return next();
     } catch (error) {
         console.error('Owner permission error:', error.message);
-
         return res.status(500).json({
             success: false,
             message: 'Could not verify administrator permissions.'
         });
     }
 }
-// CHECK INDIVIDUAL ADMIN PERMISSIONS
-function requirePermission(permission) {
-    return (req, res, next) => {
-        try {
-            const admin = db.prepare(`
-                SELECT role, status
-                FROM users
-                WHERE id = ?
-            `).get(req.userId);
 
-            if (!admin) {
-                return res.status(403).json({
-                    success: false,
-                    message: 'Administrator not found.'
-                });
-            }
-
-            // Main Owner has full access
-            if (admin.role === 'owner') {
-                return next();
-            }
-
-            if (
-                admin.role !== 'sub_admin' ||
-                admin.status !== 'active'
-            ) {
-                return res.status(403).json({
-                    success: false,
-                    message: 'Administrator access denied.'
-                });
-            }
-
-            const permissionExists = db.prepare(`
-                SELECT id
-                FROM admin_permissions
-                WHERE user_id = ? AND permission = ?
-            `).get(req.userId, permission);
-
-            if (!permissionExists) {
-                return res.status(403).json({
-                    success: false,
-                    message: 'You do not have permission for this action.'
-                });
-            }
-
-            next();
-
-        } catch (error) {
-            console.error('Permission check error:', error.message);
-
-            return res.status(500).json({
+async function requireSubAdmin(req, res, next) {
+    try {
+        const [users] = await pool.execute(
+            'SELECT role, status FROM users WHERE id = ?',
+            [req.userId]
+        );
+        const user = users[0];
+        if (!user || !['owner', 'sub_admin'].includes(user.role)) {
+            return res.status(403).json({
                 success: false,
-                message: 'Could not check administrator permissions.'
+                message: 'Administrator access required.'
             });
         }
-    };
+        if (user.role === 'sub_admin' && user.status !== 'active') {
+            return res.status(403).json({
+                success: false,
+                message: 'Administrator account is inactive.'
+            });
+        }
+        req.adminRole = user.role;
+        return next();
+    } catch (error) {
+        console.error('Admin permission error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Could not verify administrator permissions.'
+        });
+    }
 }
-// VERIFY ADMINISTRATOR ACCOUNT
+
 app.get(
     '/api/admin/me',
     authenticateToken,
     requireSubAdmin,
-    (req, res) => {
+    async (req, res) => {
         try {
-            const admin = db.prepare(`
-                SELECT id, username, role, status
-                FROM users
-                WHERE id = ?
-            `).get(req.userId);
-
-            if (!admin) {
+            const [admins] = await pool.execute(
+                'SELECT id, username, role, status FROM users WHERE id = ?',
+                [req.userId]
+            );
+            if (!admins.length) {
                 return res.status(404).json({
                     success: false,
                     message: 'Administrator account not found.'
                 });
             }
-
             return res.json({
                 success: true,
                 message: 'Administrator access verified.',
-                admin
+                admin: admins[0]
             });
-
         } catch (error) {
             console.error('Admin verification error:', error.message);
-
             return res.status(500).json({
                 success: false,
                 message: 'Could not verify administrator account.'
@@ -396,107 +742,79 @@ app.get(
         }
     }
 );
-// CREATE SUB-ADMIN ACCOUNT
+
 app.post(
     '/api/admin/sub-admins',
     authenticateToken,
     requireOwner,
     async (req, res) => {
-        try {
-            const {
-                username,
-                country,
-                phone,
-                password,
-                permissions
-            } = req.body;
+        const {
+            username,
+            country,
+            phone,
+            password,
+            permissions
+        } = req.body;
+        const allowedPermissions = [
+            'users',
+            'tasks',
+            'referrals',
+            'reviews',
+            'reports'
+        ];
 
-            const allowedPermissions = [
-                'users',
-                'tasks',
-                'referrals',
-                'reviews',
-                'reports'
-            ];
-
-            if (
-                typeof username !== 'string' ||
-                typeof country !== 'string' ||
-                typeof phone !== 'string' ||
-                typeof password !== 'string' ||
-                !username.trim() ||
-                !country.trim() ||
-                !phone.trim() ||
-                password.length < 8
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Complete all fields. Password must have at least 8 characters.'
-                });
-            }
-
-            if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Enter a valid international phone number.'
-                });
-            }
-
-            if (
-                !Array.isArray(permissions) ||
-                permissions.some(
-                    permission => !allowedPermissions.includes(permission)
-                )
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Invalid administrator permissions.'
-                });
-            }
-
-            const existingUser = db.prepare(
-                'SELECT id FROM users WHERE phone = ?'
-            ).get(phone.trim());
-
-            if (existingUser) {
-                return res.status(409).json({
-                    success: false,
-                    message: 'This phone number is already registered.'
-                });
-            }
-
-            const hashedPassword = await bcrypt.hash(password, 12);
-
-            const createAdmin = db.transaction(() => {
-                const result = db.prepare(`
-                    INSERT INTO users
-                    (username, country, phone, password, role, status)
-                    VALUES (?, ?, ?, ?, 'sub_admin', 'active')
-                `).run(
-                    username.trim(),
-                    country.trim(),
-                    phone.trim(),
-                    hashedPassword
-                );
-
-                const insertPermission = db.prepare(`
-                    INSERT INTO admin_permissions
-                    (user_id, permission)
-                    VALUES (?, ?)
-                `);
-
-                for (const permission of permissions) {
-                    insertPermission.run(
-                        result.lastInsertRowid,
-                        permission
-                    );
-                }
-
-                return result.lastInsertRowid;
+        if (
+            typeof username !== 'string' ||
+            typeof country !== 'string' ||
+            typeof phone !== 'string' ||
+            typeof password !== 'string' ||
+            !username.trim() ||
+            !country.trim() ||
+            !phone.trim() ||
+            password.length < 8
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Complete all fields. Password must have at least 8 characters.'
             });
+        }
+        if (!isValidInternationalPhone(phone.trim())) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid international phone number.'
+            });
+        }
+        if (
+            !Array.isArray(permissions) ||
+            permissions.some(
+                permission => !allowedPermissions.includes(permission)
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid administrator permissions.'
+            });
+        }
 
-            const adminId = createAdmin();
-
+        let connection;
+        try {
+            const hashedPassword = await bcrypt.hash(password, 12);
+            connection = await pool.getConnection();
+            await connection.beginTransaction();
+            const [result] = await connection.execute(
+                `INSERT INTO users
+                 (username, country, phone, password, role, status, registration_paid)
+                 VALUES (?, ?, ?, ?, 'sub_admin', 'active', 1)`,
+                [username.trim(), country.trim(), phone.trim(), hashedPassword]
+            );
+            const adminId = Number(result.insertId);
+            for (const permission of permissions) {
+                await connection.execute(
+                    'INSERT INTO admin_permissions (user_id, permission) VALUES (?, ?)',
+                    [adminId, permission]
+                );
+            }
+            await connection.commit();
             return res.status(201).json({
                 success: true,
                 message: 'Sub-admin account created successfully.',
@@ -508,58 +826,48 @@ app.post(
                     permissions
                 }
             });
-
         } catch (error) {
-            if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+            if (connection) {
+                await connection.rollback();
+            }
+            if (error.code === 'ER_DUP_ENTRY') {
                 return res.status(409).json({
                     success: false,
                     message: 'This phone number is already registered.'
                 });
             }
-
             console.error('Create sub-admin error:', error.message);
-
             return res.status(500).json({
                 success: false,
                 message: 'Could not create sub-admin account.'
             });
+        } finally {
+            if (connection) {
+                connection.release();
+            }
         }
     }
 );
-// VIEW ALL SUB-ADMIN ACCOUNTS
+
 app.get(
     '/api/admin/sub-admins',
     authenticateToken,
     requireOwner,
-    (req, res) => {
+    async (req, res) => {
         try {
-            const admins = db.prepare(`
-                SELECT
-                    users.id,
-                    users.username,
-                    users.country,
-                    users.role,
-                    users.status,
-                    users.created_at,
-                    GROUP_CONCAT(
-                        admin_permissions.permission
-                    ) AS permissions
+            const [admins] = await pool.execute(`
+                SELECT users.id, users.username, users.country, users.role,
+                       users.status, users.created_at,
+                       GROUP_CONCAT(admin_permissions.permission) AS permissions
                 FROM users
-                LEFT JOIN admin_permissions
-                    ON users.id = admin_permissions.user_id
+                LEFT JOIN admin_permissions ON users.id = admin_permissions.user_id
                 WHERE users.role = 'sub_admin'
                 GROUP BY users.id
                 ORDER BY users.id DESC
-            `).all();
-
-            return res.json({
-                success: true,
-                admins
-            });
-
+            `);
+            return res.json({ success: true, admins });
         } catch (error) {
             console.error('Get sub-admins error:', error.message);
-
             return res.status(500).json({
                 success: false,
                 message: 'Could not load administrator accounts.'
@@ -567,56 +875,48 @@ app.get(
         }
     }
 );
-// ACTIVATE OR SUSPEND A SUB-ADMIN
+
 app.patch(
     '/api/admin/sub-admins/:id/status',
     authenticateToken,
     requireOwner,
-    (req, res) => {
+    async (req, res) => {
+        const adminId = Number(req.params.id);
+        const { status } = req.body;
+        if (
+            !Number.isInteger(adminId) ||
+            adminId < 1 ||
+            !['active', 'suspended'].includes(status)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid administrator ID or status.'
+            });
+        }
+
         try {
-            const adminId = Number(req.params.id);
-            const { status } = req.body;
-
-            if (
-                !Number.isInteger(adminId) ||
-                adminId < 1 ||
-                !['active', 'suspended'].includes(status)
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Invalid administrator ID or status.'
-                });
-            }
-
-            const admin = db.prepare(`
-                SELECT id, role
-                FROM users
-                WHERE id = ?
-            `).get(adminId);
-
-            if (!admin || admin.role !== 'sub_admin') {
+            const [admins] = await pool.execute(
+                'SELECT id FROM users WHERE id = ? AND role = ?',
+                [adminId, 'sub_admin']
+            );
+            if (!admins.length) {
                 return res.status(404).json({
                     success: false,
                     message: 'Sub-admin account not found.'
                 });
             }
-
-            db.prepare(`
-                UPDATE users
-                SET status = ?
-                WHERE id = ?
-            `).run(status, adminId);
-
+            await pool.execute(
+                'UPDATE users SET status = ? WHERE id = ?',
+                [status, adminId]
+            );
             return res.json({
                 success: true,
                 message: 'Sub-admin account updated successfully.',
                 adminId,
                 status
             });
-
         } catch (error) {
             console.error('Update sub-admin status error:', error.message);
-
             return res.status(500).json({
                 success: false,
                 message: 'Could not update administrator status.'
@@ -624,124 +924,79 @@ app.patch(
         }
     }
 );
-// SUB-ADMIN PROTECTION
-function requireSubAdmin(req, res, next) {
-    try {
-        const user = db.prepare(
-            'SELECT role, status FROM users WHERE id = ?'
-        ).get(req.userId);
 
-        if (!user || !['owner', 'sub_admin'].includes(user.role)) {
-            return res.status(403).json({
-                success: false,
-                message: 'Administrator access required.'
-            });
-        }
-
-        if (user.role === 'sub_admin' && user.status !== 'active') {
-            return res.status(403).json({
-                success: false,
-                message: 'Administrator account is inactive.'
-            });
-        }
-
-        next();
-
-    } catch (error) {
-        console.error('Admin permission error:', error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: 'Could not verify administrator permissions.'
-        });
-    }
-}
-// LOGIN ROUTE
 app.post('/api/login', async (req, res) => {
     try {
         const { phone, password } = req.body;
-
-        if (!phone || !password) {
+        if (typeof phone !== 'string' || typeof password !== 'string' || !phone || !password) {
             return res.status(400).json({
                 success: false,
                 message: 'Phone number and password are required.'
             });
         }
-
-        const user = db.prepare(
-    'SELECT id, username, phone, password, activated, role FROM users WHERE phone = ?'
-).get(String(phone).trim());
-
-        if (!user) {
-            return res.status(401).json({
-                success: false,
-                message: 'Invalid phone number or password.'
-            });
-        }
-
-        const passwordMatch = await bcrypt.compare(
-            password,
-            user.password
+        const [users] = await pool.execute(
+            `SELECT id, username, phone, password, activated, role, registration_paid
+             FROM users WHERE phone = ?`,
+            [phone.trim()]
         );
-
-        if (!passwordMatch) {
+        const user = users[0];
+        if (!user || !(await bcrypt.compare(password, user.password))) {
             return res.status(401).json({
                 success: false,
                 message: 'Invalid phone number or password.'
             });
         }
-
-        if (!process.env.SESSION_SECRET) {
+        if (!Boolean(user.registration_paid)) {
+            return res.status(402).json({
+                success: false,
+                message: `Complete your KES ${registrationFeeKes} registration payment before signing in.`
+            });
+        }
+        if (!jwtSecret) {
             return res.status(500).json({
                 success: false,
                 message: 'Login security is not configured.'
             });
         }
-
         const token = jwt.sign(
             { userId: user.id },
-            process.env.SESSION_SECRET,
+            jwtSecret,
             { expiresIn: '1h' }
         );
-
         return res.json({
-    success: true,
-    message: 'Login successful.',
-    token: token,
-    user: {
-        id: user.id,
-        username: user.username,
-        activated: Boolean(user.activated),
-        role: user.role
-    }
-});
-
+            success: true,
+            message: 'Login successful.',
+            token,
+            user: {
+                id: user.id,
+                username: user.username,
+                activated: Boolean(user.activated),
+                role: user.role
+            }
+        });
     } catch (error) {
         console.error('Login error:', error.message);
-
         return res.status(500).json({
             success: false,
             message: 'Login failed. Please try again.'
         });
     }
 });
-// GET LOGGED-IN USER ACCOUNT
-console.log("REGISTERING API ME ROUTE");
-app.get('/api/me', authenticateToken, (req, res) => {
-    try {
-        const user = db.prepare(`
-            SELECT id, username, country, phone, activated, created_at
-            FROM users
-            WHERE id = ?
-        `).get(req.userId);
 
+app.get('/api/me', authenticateToken, async (req, res) => {
+    try {
+        const [users] = await pool.execute(
+            `SELECT id, username, country, phone, activated, created_at
+             FROM users WHERE id = ?`,
+            [req.userId]
+        );
+        const user = users[0];
         if (!user) {
             return res.status(404).json({
                 success: false,
                 message: 'Account not found.'
             });
         }
-
         return res.json({
             success: true,
             user: {
@@ -753,24 +1008,20 @@ app.get('/api/me', authenticateToken, (req, res) => {
                 createdAt: user.created_at
             }
         });
-
     } catch (error) {
         console.error('Account error:', error.message);
-
         return res.status(500).json({
             success: false,
             message: 'Could not load account details.'
         });
     }
 });
+
 app.get('/api/me-test', (req, res) => {
-    res.json({
-        success: true,
-        message: 'ME TEST ROUTE WORKS'
-    });
+    res.json({ success: true, message: 'ME TEST ROUTE WORKS' });
 });
-// SMS ROUTE
-app.post('/send-sms', async (req, res) => {
+
+app.post('/send-sms', authenticateToken, requireOwner, async (req, res) => {
     try {
         if (!client) {
             return res.status(503).json({
@@ -778,56 +1029,62 @@ app.post('/send-sms', async (req, res) => {
                 message: 'SMS service is not configured.'
             });
         }
-
         const { to, message } = req.body;
-
         if (!to || !message) {
             return res.status(400).json({
                 success: false,
                 message: 'Phone number and message are required.'
             });
         }
-
         const sms = await client.messages.create({
             body: message,
             from: process.env.TWILIO_PHONE_NUMBER,
-            to: to
+            to
         });
-
         return res.json({
             success: true,
             message: 'SMS submitted successfully.',
             sid: sms.sid
         });
-
     } catch (error) {
         console.error('Twilio error:', error.message);
-
         return res.status(500).json({
             success: false,
             message: 'SMS could not be sent.'
         });
     }
 });
-// GET AVAILABLE TASKS
-app.get('/api/tasks', authenticateToken, (req, res) => {
-    try {
-        const tasks = db.prepare(`
-            SELECT id, title, description, instructions,
-                   currency, status
-            FROM tasks
-            WHERE status = 'available'
-            ORDER BY id DESC
-        `).all();
 
+app.get('/api/tasks', authenticateToken, async (req, res) => {
+    try {
+        const [tasks] = await pool.execute(`
+            SELECT tasks.id, tasks.title, tasks.category, tasks.location,
+                   tasks.reward_amount, tasks.currency, tasks.status,
+                   IF(task_access.id IS NULL, 0, 1) AS unlocked
+            FROM tasks
+            LEFT JOIN task_access
+                ON task_access.task_id = tasks.id
+               AND task_access.user_id = ?
+            WHERE tasks.status = 'available'
+              AND (tasks.category <> 'hotel_review' OR ? = 1)
+            ORDER BY tasks.id DESC
+        `, [req.userId, hotelReviewTasksEnabled ? 1 : 0]);
         return res.json({
             success: true,
-            tasks
+            tasks: tasks.map(task => ({
+                id: Number(task.id),
+                title: task.title,
+                category: task.category,
+                location: task.location,
+                rewardAmount: Number(task.reward_amount),
+                currency: task.currency,
+                status: task.status,
+                unlocked: Boolean(task.unlocked),
+                accessFee: taskAccessFeeKes
+            }))
         });
-
     } catch (error) {
         console.error('Get tasks error:', error.message);
-
         return res.status(500).json({
             success: false,
             message: 'Could not load tasks.'
@@ -835,75 +1092,377 @@ app.get('/api/tasks', authenticateToken, (req, res) => {
     }
 });
 
-// SUBMIT A TASK FOR REVIEW
-app.post('/api/tasks/:taskId/submissions', authenticateToken, (req, res) => {
-    try {
-        const taskId = Number(req.params.taskId);
-        const submission = req.body.submission;
+app.get('/api/tasks/:taskId', authenticateToken, async (req, res) => {
+    const taskId = Number(req.params.taskId);
+    if (!Number.isInteger(taskId) || taskId < 1) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid task ID.'
+        });
+    }
 
+    try {
+        const [tasks] = await pool.execute(
+            `SELECT tasks.id, tasks.title, tasks.description, tasks.instructions,
+                    tasks.category, tasks.location, tasks.reward_amount,
+                    tasks.currency, tasks.status
+             FROM tasks
+             INNER JOIN task_access
+                ON task_access.task_id = tasks.id
+               AND task_access.user_id = ?
+             WHERE tasks.id = ? AND tasks.status = 'available'
+               AND (tasks.category <> 'hotel_review' OR ? = 1)`,
+            [req.userId, taskId, hotelReviewTasksEnabled ? 1 : 0]
+        );
+        if (!tasks.length) {
+            const [availableTasks] = await pool.execute(
+                `SELECT id FROM tasks
+                 WHERE id = ? AND status = 'available'`,
+                [taskId]
+            );
+            return res.status(availableTasks.length ? 402 : 404).json({
+                success: false,
+                message: availableTasks.length
+                    ? 'Pay the task-access fee before viewing task details.'
+                    : 'Task not found or unavailable.'
+            });
+        }
+        return res.json({
+            success: true,
+            task: {
+                ...tasks[0],
+                id: Number(tasks[0].id),
+                rewardAmount: Number(tasks[0].reward_amount)
+            }
+        });
+    } catch (error) {
+        console.error('Get task details error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Could not load task details.'
+        });
+    }
+});
+
+app.post('/api/tasks/:taskId/access', authenticateToken, async (req, res) => {
+    const taskId = Number(req.params.taskId);
+    if (!Number.isInteger(taskId) || taskId < 1) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid task ID.'
+        });
+    }
+    if (!jwtSecret) {
+        return res.status(500).json({
+            success: false,
+            message: 'Login security is not configured.'
+        });
+    }
+
+    let connection;
+    let payment;
+    let paymentNeedsStart = false;
+    let transactionOpen = false;
+    try {
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+        transactionOpen = true;
+        const [users] = await connection.execute(
+            'SELECT id, phone FROM users WHERE id = ? FOR UPDATE',
+            [req.userId]
+        );
+        if (!users.length) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(401).json({
+                success: false,
+                message: 'Please sign in again.'
+            });
+        }
+        const [tasks] = await connection.execute(
+            `SELECT id, category FROM tasks
+             WHERE id = ? AND status = 'available' FOR UPDATE`,
+            [taskId]
+        );
+        if (!tasks.length) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(404).json({
+                success: false,
+                message: 'Task not found or unavailable.'
+            });
+        }
+        if (tasks[0].category === 'hotel_review' && !hotelReviewTasksEnabled) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(404).json({
+                success: false,
+                message: 'Task not found or unavailable.'
+            });
+        }
+        if (tasks[0].category === 'hotel_review' && req.body?.stayAttested !== true) {
+            await connection.rollback();
+            transactionOpen = false;
+            return res.status(400).json({
+                success: false,
+                message: 'Confirm that you personally stayed at this property before unlocking feedback.'
+            });
+        }
+        const [accessRows] = await connection.execute(
+            'SELECT id FROM task_access WHERE user_id = ? AND task_id = ?',
+            [req.userId, taskId]
+        );
+        if (accessRows.length) {
+            await connection.commit();
+            transactionOpen = false;
+            return res.json({
+                success: true,
+                accessGranted: true,
+                message: 'You already have access to this task.'
+            });
+        }
+        const [pendingPayments] = await connection.execute(
+            `SELECT payment_id, amount, status FROM payments
+             WHERE user_id = ? AND task_id = ?
+               AND kind = 'task_access'
+               AND status IN ('initiating', 'pending')
+             ORDER BY created_at DESC LIMIT 1`,
+            [req.userId, taskId]
+        );
+        if (pendingPayments.length) {
+            const existing = pendingPayments[0];
+            payment = {
+                paymentId: existing.payment_id,
+                userId: req.userId,
+                kind: 'task_access',
+                amount: Number(existing.amount),
+                phone: users[0].phone
+            };
+            await connection.commit();
+            transactionOpen = false;
+        } else {
+            try {
+                getMpesaConfig();
+            } catch (error) {
+                await connection.rollback();
+                transactionOpen = false;
+                return res.status(503).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+            const paymentId = randomUUID();
+            await connection.execute(
+                `INSERT INTO payments
+                 (payment_id, user_id, task_id, kind, amount, currency, phone, status)
+                 VALUES (?, ?, ?, 'task_access', ?, 'KES', ?, 'initiating')`,
+                [
+                    paymentId,
+                    req.userId,
+                    taskId,
+                    taskAccessFeeKes,
+                    users[0].phone
+                ]
+            );
+            payment = {
+                paymentId,
+                userId: req.userId,
+                taskId,
+                kind: 'task_access',
+                amount: taskAccessFeeKes,
+                phone: users[0].phone
+            };
+            paymentNeedsStart = true;
+            await connection.commit();
+            transactionOpen = false;
+        }
+
+        const [latestPaymentRows] = await pool.execute(
+            'SELECT status FROM payments WHERE payment_id = ?',
+            [payment.paymentId]
+        );
+        const existingStatus = latestPaymentRows[0]?.status;
+        const checkout = paymentNeedsStart
+            ? await startPaymentCheckout(payment)
+            : {
+                status: existingStatus || 'initiating',
+                message: existingStatus === 'initiating'
+                    ? 'The prompt request is still being checked. Check your phone before trying again.'
+                    : undefined
+            };
+        if (checkout.status === 'failed') {
+            return res.status(502).json({
+                success: false,
+                message: checkout.message
+            });
+        }
+        return res.status(202).json({
+            success: true,
+            message: checkout.message || 'Check your phone and approve the M-Pesa prompt.',
+            paymentId: payment.paymentId,
+            statusToken: createPaymentStatusToken(payment.paymentId, req.userId),
+            status: checkout.status,
+            amount: payment.amount,
+            currency: 'KES'
+        });
+    } catch (error) {
+        if (connection && transactionOpen) {
+            await connection.rollback();
+        }
+        console.error('Task access checkout error:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Could not start task access checkout.'
+        });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+app.post(
+    '/api/tasks/:taskId/submissions',
+    authenticateToken,
+    async (req, res) => {
+        const taskId = Number(req.params.taskId);
+        const { submission, stayAttested } = req.body;
         if (!Number.isInteger(taskId) || taskId < 1) {
             return res.status(400).json({
                 success: false,
                 message: 'Invalid task ID.'
             });
         }
-
-        if (
-            typeof submission !== 'string' ||
-            submission.trim().length < 20 ||
-            submission.trim().length > 5000
-        ) {
+        if (!isValidTaskSubmission(submission)) {
             return res.status(400).json({
                 success: false,
                 message: 'Your submission must contain 20 to 5000 characters.'
             });
         }
 
-        const task = db.prepare(`
-            SELECT id
-            FROM tasks
-            WHERE id = ? AND status = 'available'
-        `).get(taskId);
-
-        if (!task) {
-            return res.status(404).json({
+        try {
+            const [tasks] = await pool.execute(
+                `SELECT id, category FROM tasks
+                 WHERE id = ? AND status = 'available'`,
+                [taskId]
+            );
+            if (!tasks.length) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Task not found or unavailable.'
+                });
+            }
+            const isHotelReview = tasks[0].category === 'hotel_review';
+            if (isHotelReview && !hotelReviewTasksEnabled) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Task not found or unavailable.'
+                });
+            }
+            if (isHotelReview && stayAttested !== true) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Confirm that you personally stayed at this property before submitting feedback.'
+                });
+            }
+            const [accessRows] = await pool.execute(
+                'SELECT id FROM task_access WHERE user_id = ? AND task_id = ?',
+                [req.userId, taskId]
+            );
+            if (!accessRows.length) {
+                return res.status(402).json({
+                    success: false,
+                    message: 'Pay the task-access fee before submitting work.'
+                });
+            }
+            const [result] = await pool.execute(
+                `INSERT INTO task_submissions
+                    (user_id, task_id, submission, stay_attested)
+                 VALUES (?, ?, ?, ?)`,
+                [req.userId, taskId, submission.trim(), isHotelReview ? 1 : 0]
+            );
+            return res.status(201).json({
+                success: true,
+                message: 'Submission received and is awaiting review.',
+                submissionId: Number(result.insertId),
+                status: 'pending'
+            });
+        } catch (error) {
+            if (error.code === 'ER_DUP_ENTRY') {
+                return res.status(409).json({
+                    success: false,
+                    message: 'You have already submitted this task.'
+                });
+            }
+            console.error('Task submission error:', error.message);
+            return res.status(500).json({
                 success: false,
-                message: 'Task not found or unavailable.'
+                message: 'Could not save your submission.'
             });
         }
+    }
+);
 
-        const result = db.prepare(`
-            INSERT INTO task_submissions
-                (user_id, task_id, submission)
-            VALUES (?, ?, ?)
-        `).run(req.userId, taskId, submission.trim());
-
-        return res.status(201).json({
-            success: true,
-            message: 'Submission received and is awaiting review.',
-            submissionId: result.lastInsertRowid,
-            status: 'pending'
-        });
-
-    } catch (error) {
-        if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-            return res.status(409).json({
-                success: false,
-                message: 'You have already submitted this task.'
-            });
-        }
-
-        console.error('Task submission error:', error.message);
-
-        return res.status(500).json({
+app.use((error, req, res, next) => {
+    if (error.message === 'Origin not allowed by CORS.') {
+        return res.status(403).json({
             success: false,
-            message: 'Could not save your submission.'
+            message: 'Origin not allowed.'
         });
     }
+    return next(error);
 });
-// START SERVER
-const PORT = process.env.PORT || 5001;
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+async function startServer() {
+    await ensureSchema(pool);
+    await pool.execute(`
+        INSERT INTO tasks
+            (title, description, instructions, reward_amount, currency, status, category)
+        SELECT ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE title = ?)
+    `, [
+        'AI Training',
+        'Practice task for testing the submission system.',
+        'Write a short explanation of how artificial intelligence can help people learn.',
+        0,
+        'KES',
+        'available',
+        'Learning',
+        'AI Training'
+    ]);
+    if (hotelReviewTasksEnabled) {
+        for (const task of hotelReviewTasks) {
+            await pool.execute(`
+                INSERT INTO tasks
+                    (title, description, instructions, reward_amount, currency, status, category, location)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE title = ?)
+            `, [
+                task.title,
+                task.description,
+                task.instructions,
+                task.rewardAmount,
+                task.currency,
+                'available',
+                task.category,
+                task.location,
+                task.title
+            ]);
+        }
+    }
+
+    const port = Number(process.env.PORT || 5001);
+    const server = app.listen(port, () => {
+        console.log(`Server running on port ${port}`);
+    });
+    return server;
+}
+
+if (require.main === module) {
+    startServer().catch(error => {
+        console.error('API startup failed:', error.message);
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { app, startServer };

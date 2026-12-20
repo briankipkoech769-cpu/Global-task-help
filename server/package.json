@@ -1,0 +1,22 @@
+{
+  "name": "@global-task-hub/api",
+  "private": true,
+  "scripts": {
+    "dev": "node --watch server.js",
+    "dev:mock": "node --watch mock-api.js",
+    "start": "node server.js",
+    "check": "node --check server.js && node --check database.js && node --check cors-config.js && node --check validation.js && node --check deployment-config.js && node --check owner-setup.js && node --check mpesa.js && node --check demo-user.js && node --check mock-api.js",
+    "test": "node --test validation.test.js deployment-config.test.js mpesa.test.js paywall.test.js mock-api.test.js",
+    "setup:owner": "node owner-setup.js",
+    "demo:user": "node demo-user.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.15.3",
+    "twilio": "^6.4.0"
+  }
+}

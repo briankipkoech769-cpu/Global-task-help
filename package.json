@@ -1,11 +1,23 @@
 {
-  "dependencies": {
-    "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.2.0",
-    "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
-    "express": "^5.3.0",
-    "jsonwebtoken": "^9.0.3",
-    "twilio": "^6.4.0"
+  "name": "global-task-hub",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "frontend",
+    "server"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @global-task-hub/web",
+    "dev:connected": "concurrently -k -n api,web \"npm run dev --workspace @global-task-hub/api\" \"npm run dev --workspace @global-task-hub/web\"",
+    "dev:mock": "concurrently -k -n mock-api,web \"npm run dev:mock --workspace @global-task-hub/api\" \"npm run dev --workspace @global-task-hub/web\"",
+    "dev:web": "npm run dev --workspace @global-task-hub/web",
+    "build": "npm run build --workspace @global-task-hub/web",
+    "test": "npm test --workspace @global-task-hub/api",
+    "check:api": "npm run check --workspace @global-task-hub/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
   }
 }

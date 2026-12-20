@@ -1,0 +1,20 @@
+[
+  {
+    "title": "The Velvet Room",
+    "location": "Kilimani, Nairobi",
+    "rewardAmount": 500,
+    "currency": "KES",
+    "category": "hotel_review",
+    "description": "Private first-hand feedback for guests who completed a stay at this property.",
+    "instructions": "Only continue if you personally completed a stay at The Velvet Room. Share an honest account of your stay, including what went well and what could improve. This is private feedback for the task provider, not a public review. Your stay is self-attested and is not independently verified by Global Task Hub. The listed KES 500 reward is subject to provider review and approval; it is not guaranteed. A positive rating is not required."
+  },
+  {
+    "title": "Golden Sands Inn",
+    "location": "Malindi, Kenya",
+    "rewardAmount": 370,
+    "currency": "KES",
+    "category": "hotel_review",
+    "description": "Private first-hand feedback for guests who completed a stay at this property.",
+    "instructions": "Only continue if you personally completed a stay at Golden Sands Inn. Share an honest account of your stay, including what went well and what could improve. This is private feedback for the task provider, not a public review. Your stay is self-attested and is not independently verified by Global Task Hub. The listed KES 370 reward is subject to provider review and approval; it is not guaranteed. A positive rating is not required."
+  }
+]
