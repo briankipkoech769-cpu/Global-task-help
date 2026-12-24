@@ -114,26 +114,46 @@ function createMockApi() {
     });
 
     app.post('/api/register', (req, res) => {
-        const { username, country, phone, password } = req.body || {};
+        const {
+            username,
+            fullName,
+            email,
+            country,
+            phone,
+            password,
+            referralCode,
+            termsAccepted
+        } = req.body || {};
         if (
             typeof username !== 'string' ||
             username.trim().length < 3 ||
+            username.trim().length > 32 ||
+            typeof fullName !== 'string' ||
+            !fullName.trim() ||
+            typeof email !== 'string' ||
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
             typeof country !== 'string' ||
             !country.trim() ||
             typeof phone !== 'string' ||
             !isValidInternationalPhone(phone.trim()) ||
             typeof password !== 'string' ||
-            password.length < 8
+            password.length < 8 ||
+            termsAccepted !== true ||
+            (referralCode !== undefined && typeof referralCode !== 'string') ||
+            (referralCode || '').trim().length > 64
         ) {
             return res.status(400).json({
                 success: false,
-                message: 'Enter a username, country, valid phone number, and password of at least 8 characters.'
+                message: 'Enter your name, a valid email, username, country, phone number, password, and accept the terms.'
             });
         }
-        if ([...users.values()].some(user => user.phone === phone.trim())) {
+        if ([...users.values()].some(user =>
+            user.phone === phone.trim() ||
+            (user.email && user.email.toLowerCase() === email.trim().toLowerCase())
+        )) {
             return res.status(409).json({
                 success: false,
-                message: 'This phone number is already registered.'
+                message: 'This phone number or email address is already registered.'
             });
         }
 
@@ -141,6 +161,8 @@ function createMockApi() {
         const user = {
             id: userId,
             username: username.trim(),
+            fullName: fullName.trim(),
+            email: email.trim().toLowerCase(),
             country: country.trim(),
             phone: phone.trim(),
             activated: true,

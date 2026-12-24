@@ -31,16 +31,61 @@ async function ensureSchema(pool) {
         CREATE TABLE IF NOT EXISTS users (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             username VARCHAR(255) NOT NULL,
+            full_name VARCHAR(255) NULL,
+            email VARCHAR(254) NULL,
             country VARCHAR(100) NOT NULL,
             phone VARCHAR(16) NOT NULL UNIQUE,
             password VARCHAR(255) NOT NULL,
+            referral_code VARCHAR(64) NULL,
+            terms_accepted_at DATETIME NULL,
             activated TINYINT(1) NOT NULL DEFAULT 0,
             registration_paid TINYINT(1) NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             role VARCHAR(32) NOT NULL DEFAULT 'user',
-            status VARCHAR(32) NOT NULL DEFAULT 'active'
+            status VARCHAR(32) NOT NULL DEFAULT 'active',
+            UNIQUE KEY unique_users_email (email)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
+    const [userColumns] = await pool.execute(`
+        SELECT COLUMN_NAME
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'users'
+          AND COLUMN_NAME IN ('full_name', 'email', 'referral_code', 'terms_accepted_at')
+    `);
+    const existingUserColumns = new Set(userColumns.map(column => column.COLUMN_NAME));
+    if (!existingUserColumns.has('full_name')) {
+        await pool.execute(`
+            ALTER TABLE users ADD COLUMN full_name VARCHAR(255) NULL
+        `);
+    }
+    if (!existingUserColumns.has('email')) {
+        await pool.execute(`
+            ALTER TABLE users ADD COLUMN email VARCHAR(254) NULL
+        `);
+    }
+    if (!existingUserColumns.has('referral_code')) {
+        await pool.execute(`
+            ALTER TABLE users ADD COLUMN referral_code VARCHAR(64) NULL
+        `);
+    }
+    if (!existingUserColumns.has('terms_accepted_at')) {
+        await pool.execute(`
+            ALTER TABLE users ADD COLUMN terms_accepted_at DATETIME NULL
+        `);
+    }
+    const [emailIndexes] = await pool.execute(`
+        SELECT INDEX_NAME
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'users'
+          AND INDEX_NAME = 'unique_users_email'
+    `);
+    if (!emailIndexes.length) {
+        await pool.execute(`
+            ALTER TABLE users ADD UNIQUE KEY unique_users_email (email)
+        `);
+    }
     const [registrationPaidColumn] = await pool.execute(`
         SELECT COLUMN_NAME
         FROM information_schema.COLUMNS

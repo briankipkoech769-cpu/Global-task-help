@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+    isValidEmail,
     isValidInternationalPhone,
     isValidTaskSubmission
 } = require('./validation');
@@ -10,6 +11,12 @@ test('international phone validation follows E.164 digit limits', () => {
     assert.equal(isValidInternationalPhone('+254712345678'), true);
     assert.equal(isValidInternationalPhone('+1234567'), false);
     assert.equal(isValidInternationalPhone('254712345678'), false);
+});
+
+test('email validation accepts normal addresses and rejects malformed or oversized input', () => {
+    assert.equal(isValidEmail('member@example.com'), true);
+    assert.equal(isValidEmail('not-an-email'), false);
+    assert.equal(isValidEmail(`${'a'.repeat(245)}@example.com`), false);
 });
 
 test('task submissions enforce trimmed character bounds', () => {

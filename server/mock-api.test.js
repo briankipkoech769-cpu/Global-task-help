@@ -100,13 +100,31 @@ test('in-memory mock API exercises member flows without a database or payment pr
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            username: 'New Mock User',
+            fullName: 'New Mock User',
+            username: 'newmockuser',
+            email: 'new.mock.user@example.com',
             country: 'Kenya',
             phone: '+254712345679',
-            password: 'mock-password-123'
+            password: 'mock-password-123',
+            referralCode: 'WELCOME',
+            termsAccepted: true
         })
     });
     assert.equal(registration.status, 202);
+    const duplicateEmail = await request('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            fullName: 'Another Member',
+            username: 'anothermember',
+            email: 'new.mock.user@example.com',
+            country: 'Kenya',
+            phone: '+254712345670',
+            password: 'mock-password-456',
+            termsAccepted: true
+        })
+    });
+    assert.equal(duplicateEmail.status, 409);
     const payment = await registration.json();
     assert.equal(payment.demoMode, true);
     assert.equal(payment.status, 'paid');

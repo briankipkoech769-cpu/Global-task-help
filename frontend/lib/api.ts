@@ -93,15 +93,23 @@ function getLocalDemoResponse(path: string, options: RequestInit) {
   if (path === '/api/register' && method === 'POST') {
     const body = readBody();
     const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
     const country = typeof body.country === 'string' ? body.country : 'Kenya';
-    if (username.length < 3 || !/^\+254[17]\d{8}$/.test(phone) ||
+    const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim() : '';
+    if (username.length < 3 || username.length > 32 || !/^\+254[17]\d{8}$/.test(phone) ||
+      fullName.length === 0 || fullName.length > 255 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+      referralCode.length > 64 || body.termsAccepted !== true ||
       typeof body.password !== 'string' || body.password.length < 8) {
-      throw new ApiRequestError('Enter a username, valid Kenyan phone number, and password.', 400);
+      throw new ApiRequestError('Enter your details, a valid Kenyan phone number and password, and accept the terms.', 400);
     }
 
     window.sessionStorage.setItem('gth_demo_user', JSON.stringify({
       username,
+      fullName,
+      email,
       phone,
       country,
       activated: true,

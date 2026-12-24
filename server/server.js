@@ -13,6 +13,7 @@ const { getAllowedOrigins } = require('./cors-config');
 const hotelReviewTasks = require('../shared/hotel-review-tasks.json');
 const { validateProductionConfig } = require('./deployment-config');
 const {
+    isValidEmail,
     isValidInternationalPhone,
     isValidTaskSubmission
 } = require('./validation');
@@ -104,17 +105,32 @@ app.get('/api/payments/pricing', (req, res) => {
 
 app.post('/api/register', async (req, res) => {
     try {
-        const { username, country, phone, password } = req.body;
+        const {
+            username,
+            fullName,
+            email,
+            country,
+            phone,
+            password,
+            referralCode,
+            termsAccepted
+        } = req.body;
 
         if (
             typeof username !== 'string' ||
+            typeof fullName !== 'string' ||
+            typeof email !== 'string' ||
             typeof country !== 'string' ||
             typeof phone !== 'string' ||
             typeof password !== 'string' ||
             !username.trim() ||
+            !fullName.trim() ||
+            !email.trim() ||
             !country.trim() ||
             !phone.trim() ||
-            !password
+            !password ||
+            termsAccepted !== true ||
+            (referralCode !== undefined && typeof referralCode !== 'string')
         ) {
             return res.status(400).json({
                 success: false,
@@ -122,10 +138,29 @@ app.post('/api/register', async (req, res) => {
             });
         }
 
-        if (username.trim().length < 3) {
+        if (username.trim().length < 3 || username.trim().length > 32) {
             return res.status(400).json({
                 success: false,
-                message: 'Username must have at least 3 characters.'
+                message: 'Username must be between 3 and 32 characters.'
+            });
+        }
+
+        if (fullName.trim().length > 255) {
+            return res.status(400).json({
+                success: false,
+                message: 'Full name must be 255 characters or fewer.'
+            });
+        }
+        if (!isValidEmail(email.trim())) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid email address.'
+            });
+        }
+        if ((referralCode || '').trim().length > 64) {
+            return res.status(400).json({
+                success: false,
+                message: 'Referral code must be 64 characters or fewer.'
             });
         }
 
@@ -166,6 +201,8 @@ app.post('/api/register', async (req, res) => {
         }
 
         const normalizedPhone = phone.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+        const normalizedReferralCode = referralCode?.trim() || null;
         const [existingUsers] = await pool.execute(
             'SELECT id, password, registration_paid FROM users WHERE phone = ?',
             [normalizedPhone]
@@ -186,13 +223,36 @@ app.post('/api/register', async (req, res) => {
                 });
             }
             userId = Number(existing.id);
+            await pool.execute(
+                `UPDATE users
+                 SET username = ?, full_name = ?, email = ?, country = ?,
+                     referral_code = ?, terms_accepted_at = CURRENT_TIMESTAMP
+                 WHERE id = ?`,
+                [
+                    username.trim(),
+                    fullName.trim(),
+                    normalizedEmail,
+                    country.trim(),
+                    normalizedReferralCode,
+                    userId
+                ]
+            );
         } else {
             const hashedPassword = await bcrypt.hash(password, 12);
             const [result] = await pool.execute(
                 `INSERT INTO users
-                 (username, country, phone, password, registration_paid)
-                 VALUES (?, ?, ?, ?, 0)`,
-                [username.trim(), country.trim(), normalizedPhone, hashedPassword]
+                 (username, full_name, email, country, phone, password,
+                  referral_code, terms_accepted_at, registration_paid)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0)`,
+                [
+                    username.trim(),
+                    fullName.trim(),
+                    normalizedEmail,
+                    country.trim(),
+                    normalizedPhone,
+                    hashedPassword,
+                    normalizedReferralCode
+                ]
             );
             userId = Number(result.insertId);
         }
@@ -254,7 +314,7 @@ app.post('/api/register', async (req, res) => {
         if (error.code === 'ER_DUP_ENTRY') {
             return res.status(409).json({
                 success: false,
-                message: 'This phone number is already registered.'
+                message: 'This phone number or email address is already registered.'
             });
         }
         console.error('Registration error:', error.message);

@@ -127,9 +127,11 @@ Deploy the frontend and API independently and use a managed MySQL instance.
 ### Next.js on Vercel
 
 - Create a Vercel project for this repository and set its Root Directory to
-  `frontend`.
-- Select the Next.js framework preset and Node.js 22.x. Configure the
-  repository-root workspace install/build commands:
+  `frontend`. The checked-in `frontend/vercel.json` pins the Next.js framework
+  preset so Vercel does not treat the app as a static `public` directory.
+- Use Node.js 22.x. Leave the Output Directory override unset; Next.js/Vercel
+  manages its build output automatically. Do not set it to `public` or `.next`.
+  Configure the repository-root workspace install/build commands:
   `cd .. && npm ci` and
   `cd .. && npm run build --workspace @global-task-hub/web`.
 - Set `NEXT_PUBLIC_API_URL` to the public HTTPS URL of the Express service.

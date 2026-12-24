@@ -1,272 +1,214 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { isFrontendDemoMode } from '../lib/api';
 import Brand from './components/brand';
 
-const opportunityTypes = [
+const steps = [
   {
-    icon: '✎',
-    title: 'Reviews',
-    description: 'Share clear, first-hand feedback when a task asks for it.'
+    icon: '♙',
+    title: 'Create account',
+    description: 'Sign up with a one-time KES 100 registration fee.'
   },
   {
-    icon: '▤',
-    title: 'Surveys',
-    description: 'Offer your perspective through surveys and short research tasks.'
+    icon: '▣',
+    title: 'Explore tasks',
+    description: 'Browse activities. Unlock full task details for KES 80 each.'
   },
   {
-    icon: '⌁',
-    title: 'Learning',
-    description: 'Try guided activities, practice tasks, and online learning.'
+    icon: '✓',
+    title: 'Complete tasks',
+    description: 'Follow the instructions and submit your work for review.'
   },
   {
     icon: '↗',
-    title: 'Digital opportunities',
-    description: 'Explore online activities that fit your interests and schedule.'
+    title: 'Provider review',
+    description: 'Approval and any reward depend on the task provider.'
   }
 ];
 
-const frequentlyAskedQuestions = [
+const examples = [
   {
-    question: 'What does it cost to join?',
-    answer: 'Registration is KES 100 once. Unlocking the full details for a task costs KES 80 per task. You see the fee before you choose to pay.'
+    id: 'welcome',
+    title: 'Welcome page',
+    caption: 'Start by creating an account and reviewing the registration fee.'
   },
   {
-    question: 'Can I read the full task instructions before paying?',
-    answer: 'You can see the task title and access fee first. Full descriptions and instructions are shown after the KES 80 task-access payment is confirmed.'
+    id: 'activities',
+    image: '/proofs/member-task-example.jpg',
+    alt: 'Member-submitted preview of an online chat opportunity',
+    title: 'Online activities',
+    caption: 'A member-shared activity example; availability may change.'
   },
   {
-    question: 'Does Global Task Hub guarantee earnings?',
-    answer: 'No. Task availability, approval, rewards, and payout timing depend on each third-party provider. Review the provider’s terms and only take part when the fee and task make sense for you.'
+    id: 'earnings',
+    image: '/proofs/member-dashboard-example.jpg',
+    alt: 'Member-submitted dashboard showing individual reported earnings and withdrawals',
+    title: 'Member example',
+    caption: 'Individual results vary. This is not a typical-earnings estimate or a promise.'
   },
   {
-    question: 'What if a paid task is unavailable?',
-    answer: 'If access cannot be granted or a task becomes unavailable, we record it for manual refund review. M-Pesa reversals are not automatic and may require follow-up.'
-  },
-  {
-    question: 'How do affiliate links work?',
-    answer: 'Some partner links may earn Global Task Hub a referral fee. That does not change the provider’s terms or guarantee a task, approval, or income.'
+    id: 'mpesa',
+    image: '/proofs/member-payment-example.png',
+    alt: 'Member-submitted M-Pesa message with transaction and account details redacted',
+    title: 'M-Pesa message',
+    caption: 'Member-submitted example. Transaction references and account details are redacted.'
   }
 ];
 
 export default function HomePage() {
+  const previewMode = isFrontendDemoMode();
+
   return (
-    <main className="landing-page">
+    <main className="landing-page reference-landing">
+      {previewMode && (
+        <div className="preview-notice" role="status">
+          Frontend preview · payments are simulated · no money is charged
+        </div>
+      )}
       <header className="site-header">
         <div className="site-header-inner">
-          <Brand width={224} />
+          <Brand width={190} />
           <nav className="site-nav" aria-label="Main navigation">
-            <a href="#opportunities">Opportunities</a>
-            <a href="#how-it-works">How it works</a>
-            <a href="#fees">Fees</a>
-            <a href="#faq">FAQs</a>
-            <Link href="/login">Sign in</Link>
-            <Link className="button button-small" href="/register">Join · KES 100</Link>
+            <a href="#">Home</a>
+            <a href="#activities">Activities</a>
+            <a href="#earnings">Earnings</a>
+            <a href="#support">Support</a>
+            <Link className="button button-small" href="/register">Join now</Link>
           </nav>
         </div>
       </header>
 
       <section className="landing-hero">
         <div className="hero-copy">
-          <p className="eyebrow">A CLEARER WAY TO EXPLORE ONLINE TASKS</p>
+          <p className="eyebrow">YOUR ONLINE TASKS. YOUR SKILLS. YOUR OPPORTUNITIES.</p>
           <h1>
-            Find tasks that fit your day.
-            <span> Know the cost before you begin.</span>
+            Welcome to
+            <span>Global Task Hub!</span>
           </h1>
           <p className="hero-lede">
-            Explore reviews, surveys, and learning opportunities. Browse the
-            task title first, then decide whether the full details are worth
-            unlocking for you.
+            Discover online activities, complete available tasks, and submit
+            your work for review. See the fees before choosing to continue.
           </p>
-          <div className="button-row">
-            <Link className="button" href="/register">Create an account · KES 100</Link>
-            <a className="quiet-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
-          </div>
-          <p className="hero-small-print">
-            {isFrontendDemoMode()
-              ? 'Interactive preview only. No real payments or task submissions are made.'
-              : 'KES 80 to unlock each task. Provider terms apply; earnings are not guaranteed.'}
-          </p>
+          <Link className="button hero-button" href="/register">
+            <span className="hero-button-icon" aria-hidden="true">→</span>
+            Get started now
+          </Link>
         </div>
-
-        <div className="hero-art" aria-label="How Global Task Hub fees work">
-          <span className="hero-shape hero-shape-sun" aria-hidden="true" />
-          <span className="hero-shape hero-shape-leaf" aria-hidden="true" />
-          <div className="fee-preview">
-            <div className="fee-preview-top">
-              <span className="fee-preview-mark" aria-hidden="true">G</span>
-              <span className="preview-label">THE COST, UP FRONT</span>
-            </div>
-            <h2>Choose with clarity.</h2>
-            <p className="fee-preview-intro">Two simple fees. No surprise task unlocks.</p>
-            <div className="fee-preview-row">
-              <span className="fee-step">01</span>
-              <span className="fee-preview-copy">
-                <strong>Create your account</strong>
-                <small>One-time registration</small>
-              </span>
-              <strong className="fee-amount">KES 100</strong>
-            </div>
-            <div className="fee-preview-row">
-              <span className="fee-step fee-step-warm">02</span>
-              <span className="fee-preview-copy">
-                <strong>Unlock a task</strong>
-                <small>Only for the task you choose</small>
-              </span>
-              <strong className="fee-amount">KES 80</strong>
-            </div>
-            <div className="fee-preview-footer">
-              <span aria-hidden="true">✓</span>
-              <span>M-Pesa checkout</span>
-            </div>
-          </div>
-          <div className="hero-note">
-            <span className="hero-note-dot" aria-hidden="true" />
-            <span>Take your time. The choice is yours.</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="trust-strip" aria-label="Platform principles">
-        <p><span aria-hidden="true">✓</span> Fees shown before checkout</p>
-        <p><span aria-hidden="true">✓</span> {isFrontendDemoMode()
-          ? 'Preview checkout · no charge'
-          : 'M-Pesa payment confirmation'}</p>
-        <p><span aria-hidden="true">✓</span> No promised earnings</p>
-      </section>
-
-      <section className="opportunities-section" id="opportunities">
-        <div className="section-intro">
-          <p className="eyebrow">WAYS TO TAKE PART</p>
-          <h2>Different tasks. Your call.</h2>
-          <p>
-            Explore a range of online opportunity types, from reviews to
-            learning activities. Availability changes, and open tasks are shown
-            in your member workspace.
-          </p>
-        </div>
-        <div className="opportunity-grid">
-          {opportunityTypes.map((item, index) => (
-            <article className="opportunity-card" key={item.title}>
-              <div className="opportunity-card-top">
-                <span className="opportunity-icon" aria-hidden="true">{item.icon}</span>
-                <span className="opportunity-index">0{index + 1}</span>
+        <div className="hero-art" aria-label="Laptop displaying the Global Task Hub workspace">
+          <div className="desk-scene">
+            <span className="desk-plant desk-plant-one" aria-hidden="true" />
+            <span className="desk-plant desk-plant-two" aria-hidden="true" />
+            <div className="laptop">
+              <div className="laptop-screen">
+                <span className="laptop-mark" aria-hidden="true">G</span>
+                <strong>GLOBAL<br />TASK HUB</strong>
+                <small>Explore your next opportunity</small>
               </div>
-              <h3>{item.title}</h3>
-              <p>{item.description}</p>
-              <Link href="/register">Explore the platform <span aria-hidden="true">→</span></Link>
-            </article>
-          ))}
+              <div className="laptop-base" aria-hidden="true" />
+            </div>
+            <div className="work-mug" aria-hidden="true">
+              <span>Work<br />Smart</span>
+              <i />
+            </div>
+          </div>
         </div>
-        <p className="section-footnote">
-          These are categories, not a promise that a specific task is currently open.
-        </p>
       </section>
 
-      <section className="fees-section" id="fees">
-        <div className="section-intro">
-          <p className="eyebrow">NO GUESSWORK</p>
-          <h2>Understand the fees before you sign up.</h2>
-          <p>
-            We put the costs here so you can make an informed choice before
-            creating an account or opening any task.
-          </p>
+      <section className="registration-banner" aria-label="Registration offer">
+        <span className="gift-mark" aria-hidden="true">✦</span>
+        <div className="registration-banner-copy">
+          <p>Register with only <strong>KES 100</strong></p>
+          <span>Then choose the tasks you want to unlock.</span>
         </div>
-        <div className="fees-grid">
-          <article className="fee-card">
-            <span className="fee-card-label">ONE TIME</span>
-            <h3>Registration</h3>
-            <p className="fee-card-price">KES 100</p>
-            <p>Paid once when you create your member account.</p>
-          </article>
-          <article className="fee-card fee-card-featured">
-            <span className="fee-card-label">PER TASK</span>
-            <h3>Task access</h3>
-            <p className="fee-card-price">KES 80</p>
-            <p>Paid only when you choose to unlock a task’s full details.</p>
-          </article>
-        </div>
-        <p className="fees-disclaimer">
-          Task rewards and payouts are set by third-party providers. A task fee
-          does not guarantee approval, reimbursement, or income. If access
-          cannot be granted, a manual refund review is recorded.
-        </p>
+        <Link className="button banner-button" href="/register">
+          Create an account <span aria-hidden="true">→</span>
+        </Link>
       </section>
 
       <section className="how-section" id="how-it-works">
-        <div className="section-intro">
-          <p className="eyebrow">A SIMPLE PROCESS</p>
-          <h2>Three steps, with the costs made clear.</h2>
+        <div className="reference-section-heading">
+          <span />
+          <h2>How it works</h2>
+          <span />
         </div>
         <div className="steps-grid">
-          <article>
-            <span className="step-number">01</span>
-            <h3>Create your account</h3>
-            <p>Register with a one-time KES 100 M-Pesa payment.</p>
-          </article>
-          <article>
-            <span className="step-number">02</span>
-            <h3>Choose a task to unlock</h3>
-            <p>See the title and KES 80 access fee before paying to read full instructions.</p>
-          </article>
-          <article>
-            <span className="step-number">03</span>
-            <h3>Complete and submit</h3>
-            <p>Follow the provider’s terms. Approval and any payout depend on that provider.</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="faq-section" id="faq">
-        <div className="section-intro">
-          <p className="eyebrow">GOOD TO KNOW</p>
-          <h2>Questions, answered plainly.</h2>
-        </div>
-        <div className="faq-list">
-          {frequentlyAskedQuestions.map(item => (
-            <details key={item.question}>
-              <summary>{item.question}<span aria-hidden="true">+</span></summary>
-              <p>{item.answer}</p>
-            </details>
+          {steps.map((step, index) => (
+            <article key={step.title}>
+              <span className="step-number">{index + 1}</span>
+              <span className="step-icon" aria-hidden="true">{step.icon}</span>
+              <h3>{step.title}</h3>
+              <p>{step.description}</p>
+            </article>
           ))}
         </div>
       </section>
 
-      <section className="affiliate-section" id="about">
-        <div>
-          <p className="eyebrow">PARTNER LINKS & DISCLOSURE</p>
-          <h2>Clear about how referrals work.</h2>
+      <section className="member-examples-section" id="activities">
+        <div className="proof-grid">
+          {examples.map((example, index) => (
+            <article className="proof-card" id={example.id} key={example.id}>
+              <h3><span>{index + 1}</span>{example.title}</h3>
+              <div className={`proof-visual proof-visual-${example.id}`}>
+                {example.image ? (
+                  <Image
+                    src={example.image}
+                    alt={example.alt || ''}
+                    width={example.id === 'earnings' ? 768 : example.id === 'mpesa' ? 720 : 608}
+                    height={example.id === 'earnings' ? 828 : example.id === 'mpesa' ? 1328 : 980}
+                    sizes="(max-width: 700px) 90vw, (max-width: 1000px) 44vw, 24vw"
+                    className="proof-image"
+                  />
+                ) : (
+                  <div className="welcome-preview">
+                    <span className="welcome-preview-mark">G</span>
+                    <strong>GLOBAL TASK HUB</strong>
+                    <span>Welcome to your task hub</span>
+                    <span className="welcome-preview-button">Create account</span>
+                    <small>Registration · KES 100</small>
+                  </div>
+                )}
+              </div>
+              <p>{example.caption}</p>
+            </article>
+          ))}
         </div>
-        <p>
-          Some partner offers may use affiliate links. If you choose to use
-          one, Global Task Hub may receive a referral fee. This does not change
-          the provider&apos;s terms or guarantee a task, approval, or income.
+        <p className="proof-disclaimer">
+          Member-submitted examples are individual experiences, not typical results or
+          guaranteed earnings. Global Task Hub does not currently track or issue member
+          reward payouts. Task approval and rewards depend on each provider.
         </p>
       </section>
 
-      <section className="landing-cta">
-        <div>
-          <p className="eyebrow">READY WHEN YOU ARE</p>
-          <h2>Start with the information you need.</h2>
-          <p>Review the fees, create your account, and explore opportunities at your own pace.</p>
-        </div>
-        <Link className="button button-light" href="/register">Join for KES 100 <span aria-hidden="true">→</span></Link>
+      <section className="trust-strip" aria-label="What to expect">
+        <p><span aria-hidden="true">✓</span> Fees shown before checkout</p>
+        <p><span aria-hidden="true">✓</span> Task details before you decide</p>
+        <p><span aria-hidden="true">✓</span> Provider terms apply</p>
+        <p><span aria-hidden="true">✓</span> No promised earnings</p>
+      </section>
+
+      <section className="landing-cta" id="support">
+        <p>Start today and explore tasks at your own pace.</p>
+        <Link className="button button-join" href="/register">
+          Join Global Task Hub now <span aria-hidden="true">→</span>
+        </Link>
+        <small>Review the fees and provider terms before taking part.</small>
       </section>
 
       <footer className="site-footer">
         <div className="footer-brand">
           <Brand width={180} />
-          <p>Explore tasks. Find opportunities. Grow globally.</p>
+          <p>Explore tasks. Find opportunities. Make informed choices.</p>
         </div>
         <nav aria-label="Footer navigation">
-          <a href="#opportunities">Opportunities</a>
-          <a href="#fees">Fees</a>
-          <a href="#faq">FAQs</a>
+          <a href="#how-it-works">How it works</a>
+          <a href="#activities">Activities</a>
+          <a href="#earnings">Member examples</a>
           <Link href="/login">Sign in</Link>
         </nav>
         <p className="footer-disclosure">
-          Global Task Hub may link to third-party affiliate opportunities. Task
-          availability, approval, rewards, and payout terms vary. Earnings are
-          not guaranteed.
+          {previewMode
+            ? 'Preview mode: registration, payments, and task access are simulated.'
+            : 'Task availability, approval, rewards, and payment terms vary; earnings are not guaranteed.'}
         </p>
       </footer>
     </main>
