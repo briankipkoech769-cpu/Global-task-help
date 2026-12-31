@@ -86,10 +86,6 @@ function getLocalDemoResponse(path: string, options: RequestInit) {
     taskId === 700001 ||
     window.sessionStorage.getItem(`gth_demo_unlocked_${taskId}`) === 'true';
 
-  if (path === '/api/payments/pricing' && method === 'GET') {
-    return { registrationFee: 100, taskAccessFee: 80 };
-  }
-
   if (path === '/api/register' && method === 'POST') {
     const body = readBody();
     const username = typeof body.username === 'string' ? body.username.trim() : '';
@@ -112,18 +108,39 @@ function getLocalDemoResponse(path: string, options: RequestInit) {
       email,
       phone,
       country,
-      activated: true,
-      registrationPaid: true
+      activated: false,
+      registrationPaid: false
     }));
     window.sessionStorage.setItem('gth_token', localDemoToken);
     return {
-      paymentId: `preview-registration-${Date.now()}`,
+      token: localDemoToken,
+      demoMode: true
+    };
+  }
+
+  if (path === '/api/activation/payment' && method === 'POST') {
+    const body = readBody();
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+    if (!/^\+254[17]\d{8}$/.test(phone)) {
+      throw new ApiRequestError('Enter a valid Kenyan M-Pesa phone number.', 400);
+    }
+    const user = demoUser();
+    if (user.registrationPaid) {
+      throw new ApiRequestError('This preview account is already activated.', 409);
+    }
+    window.sessionStorage.setItem('gth_demo_user', JSON.stringify({
+      ...user,
+      activated: true,
+      registrationPaid: true
+    }));
+    return {
+      paymentId: `preview-activation-${Date.now()}`,
       statusToken: '',
       status: 'paid',
       amount: 100,
       currency: 'KES',
       demoMode: true,
-      message: 'Preview registration complete. No payment was made.'
+      message: 'Preview activation complete. No payment was made.'
     };
   }
 
@@ -230,7 +247,7 @@ export async function apiRequest<T>(
   if (
     isFrontendDemoMode() &&
     !token &&
-    ['/api/payments/pricing', '/api/register'].includes(path)
+    path === '/api/register'
   ) {
     return getLocalDemoResponse(path, options) as T;
   }

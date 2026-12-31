@@ -54,13 +54,13 @@ demo credentials:
 npm run demo:user --workspace @global-task-hub/api
 ```
 
-Open `http://localhost:3000/register` to simulate creating an account and
-confirming the registration fee, then continue to the preview account. Or use
-the demo credentials at `/login`. The dashboard includes sample tasks and
-hotel-review cards with stay attestation, simulated task access, and
-submission. Nothing is charged or sent to a provider, and submissions are not
-stored. Preview state resets when the browser session ends. Demo credentials
-and local preview behavior are development-only.
+Open `http://localhost:3000/register` to simulate creating an account, then
+complete the simulated activation step before continuing to the preview
+account. Or use the demo credentials at `/login`. The dashboard includes
+sample tasks and hotel-review cards with stay attestation, simulated task
+access, and submission. Nothing is charged or sent to a provider, and
+submissions are not stored. Preview state resets when the browser session ends.
+Demo credentials and local preview behavior are development-only.
 
 ### Optional API-level testing
 
@@ -170,9 +170,8 @@ Deploy the frontend and API independently and use a managed MySQL instance.
   `/api/payments/mpesa/callback`; each request includes its payment ID in the
   callback query string. Never place these credentials in frontend or
   `NEXT_PUBLIC_*` settings.
-- The one-time registration fee is fixed at 100 KES and the per-task access
-  fee is fixed at 80 KES. The public pricing endpoint and registration screen
-  display the same API values.
+- Account activation requires a one-time KSh 100 payment; per-task access is
+  KSh 80. The public pricing endpoint reports both fixed fees.
 - Hotel feedback tasks are private and require a self-attestation that the
   member completed a stay; the platform does not independently verify stays
   or publish ratings. Listed rewards are subject to provider review and

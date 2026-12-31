@@ -75,7 +75,7 @@ function createMockApi() {
     }));
     app.use(express.json({ limit: '16kb' }));
 
-    function requireUser(req, res, next) {
+    function requireAccount(req, res, next) {
         const [scheme, token] = (req.get('authorization') || '').split(' ');
         const userId = scheme === 'Bearer' ? tokens.get(token) : undefined;
         const user = users.get(userId);
@@ -85,14 +85,21 @@ function createMockApi() {
                 message: 'A valid mock API session is required.'
             });
         }
-        if (!user.registrationPaid) {
-            return res.status(402).json({
-                success: false,
-                message: 'Complete the simulated registration payment first.'
-            });
-        }
         req.mockUser = user;
         return next();
+    }
+
+    function requireUser(req, res, next) {
+        return requireAccount(req, res, () => {
+            const user = req.mockUser;
+            if (!user.registrationPaid) {
+                return res.status(402).json({
+                    success: false,
+                    message: 'Complete the simulated activation payment before accessing tasks.'
+                });
+            }
+            return next();
+        });
     }
 
     app.get('/api/test', (req, res) => {
@@ -165,25 +172,57 @@ function createMockApi() {
             email: email.trim().toLowerCase(),
             country: country.trim(),
             phone: phone.trim(),
-            activated: true,
-            registrationPaid: true,
+            activated: false,
+            registrationPaid: false,
             role: 'user',
             password
         };
         users.set(userId, user);
+        const token = `mock-api-${randomUUID()}`;
+        tokens.set(token, userId);
+        return res.status(201).json({
+            success: true,
+            message: 'Account created. Continue to activation before accessing tasks.',
+            token,
+            user: {
+                id: userId,
+                username: user.username,
+                activated: false,
+                registrationPaid: false
+            },
+            demoMode: true
+        });
+    });
+
+    app.post('/api/activation/payment', requireAccount, (req, res) => {
+        const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+        if (!/^\+254[17]\d{8}$/.test(phone)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid Kenyan M-Pesa phone number.'
+            });
+        }
+        if (req.mockUser.registrationPaid) {
+            return res.status(409).json({
+                success: false,
+                message: 'This mock account is already activated.'
+            });
+        }
+        req.mockUser.activated = true;
+        req.mockUser.registrationPaid = true;
         const paymentId = randomUUID();
         const statusToken = randomUUID();
         const payment = {
             paymentId,
-            userId,
+            userId: req.mockUser.id,
             purpose: 'registration',
             amount: 100,
             currency: 'KES',
             status: 'paid',
-            message: 'Mock registration confirmed. No M-Pesa payment was made.'
+            message: 'Mock account activated. No M-Pesa payment was made.'
         };
         payments.set(paymentId, payment);
-        statusTokens.set(statusToken, { paymentId, userId });
+        statusTokens.set(statusToken, { paymentId, userId: req.mockUser.id });
         return res.status(202).json({
             success: true,
             message: payment.message,
@@ -205,28 +244,36 @@ function createMockApi() {
                 message: 'Invalid mock phone number or password.'
             });
         }
-        if (!user.registrationPaid) {
-            return res.status(402).json({
-                success: false,
-                message: 'Complete the simulated registration payment before signing in.'
-            });
-        }
         const token = `mock-api-${randomUUID()}`;
         tokens.set(token, user.id);
         return res.json({
             success: true,
             message: 'Mock API login successful.',
             token,
-            user: { id: user.id, username: user.username, role: user.role },
+            user: {
+                id: user.id,
+                username: user.username,
+                role: user.role,
+                activated: user.activated,
+                registrationPaid: user.registrationPaid
+            },
             demoMode: true
         });
     });
 
-    app.get('/api/me', requireUser, (req, res) => {
-        const { id, username, country, phone, activated } = req.mockUser;
+    app.get('/api/me', requireAccount, (req, res) => {
+        const { id, username, country, phone, activated, registrationPaid } = req.mockUser;
         res.json({
             success: true,
-            user: { id, username, country, phone, activated, createdAt: new Date().toISOString() },
+            user: {
+                id,
+                username,
+                country,
+                phone,
+                activated,
+                registrationPaid,
+                createdAt: new Date().toISOString()
+            },
             demoMode: true
         });
     });

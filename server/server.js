@@ -33,7 +33,7 @@ if (deploymentErrors.length) {
 }
 const allowedOrigins = getAllowedOrigins();
 const jwtSecret = process.env.JWT_SECRET || process.env.SESSION_SECRET;
-const registrationFeeKes = 100;
+const accountActivationFeeKes = 100;
 const taskAccessFeeKes = 80;
 const hotelReviewTasksEnabled =
     process.env.NODE_ENV !== 'production' ||
@@ -70,10 +70,6 @@ app.get('/', (req, res) => {
     res.send('GLOBAL TASK HUB API');
 });
 
-app.get('/check-route', (req, res) => {
-    res.send('ROUTING WORKS');
-});
-
 app.get('/api/test', (req, res) => {
     res.json({
         success: true,
@@ -97,7 +93,7 @@ app.get('/api/health', async (req, res) => {
 app.get('/api/payments/pricing', (req, res) => {
     return res.json({
         success: true,
-        registrationFee: registrationFeeKes,
+        registrationFee: accountActivationFeeKes,
         taskAccessFee: taskAccessFeeKes,
         currency: 'KES'
     });
@@ -175,7 +171,7 @@ app.post('/api/register', async (req, res) => {
         } catch {
             return res.status(400).json({
                 success: false,
-                message: 'Registration checkout requires a valid Kenyan M-Pesa phone number.'
+                message: 'Account activation requires a valid Kenyan M-Pesa phone number.'
             });
         }
 
@@ -191,15 +187,6 @@ app.post('/api/register', async (req, res) => {
                 message: 'Login security is not configured.'
             });
         }
-        try {
-            getMpesaConfig();
-        } catch (error) {
-            return res.status(503).json({
-                success: false,
-                message: error.message
-            });
-        }
-
         const normalizedPhone = phone.trim();
         const normalizedEmail = email.trim().toLowerCase();
         const normalizedReferralCode = referralCode?.trim() || null;
@@ -257,58 +244,21 @@ app.post('/api/register', async (req, res) => {
             userId = Number(result.insertId);
         }
 
-        const [pendingPayments] = await pool.execute(
-            `SELECT payment_id, amount, status
-             FROM payments
-             WHERE user_id = ? AND kind = 'registration'
-               AND status IN ('initiating', 'pending')
-             ORDER BY created_at DESC LIMIT 1`,
-            [userId]
+        const token = jwt.sign(
+            { userId },
+            jwtSecret,
+            { expiresIn: '1h' }
         );
-        if (pendingPayments.length) {
-            const payment = pendingPayments[0];
-            return res.status(202).json({
-                success: true,
-                message: 'Your registration payment is already being processed.',
-                paymentId: payment.payment_id,
-                statusToken: createPaymentStatusToken(payment.payment_id, userId),
-                status: payment.status,
-                amount: Number(payment.amount),
-                currency: 'KES'
-            });
-        }
-
-        const paymentId = randomUUID();
-        await pool.execute(
-            `INSERT INTO payments
-             (payment_id, user_id, kind, amount, currency, phone, status)
-             VALUES (?, ?, 'registration', ?, 'KES', ?, 'initiating')`,
-            [paymentId, userId, registrationFeeKes, normalizedPhone]
-        );
-        const payment = {
-            paymentId,
-            userId,
-            kind: 'registration',
-            amount: registrationFeeKes,
-            phone: normalizedPhone
-        };
-        const checkout = await startPaymentCheckout(payment);
-        if (checkout.status === 'failed') {
-            return res.status(502).json({
-                success: false,
-                message: checkout.message
-            });
-        }
-        return res.status(202).json({
+        return res.status(201).json({
             success: true,
-            message: checkout.status === 'pending'
-                ? 'Check your phone and approve the M-Pesa prompt.'
-                : checkout.message,
-            paymentId,
-            statusToken: createPaymentStatusToken(paymentId, userId),
-            status: checkout.status,
-            amount: registrationFeeKes,
-            currency: 'KES'
+            message: 'Account created. Activate it with the one-time KSh 100 fee to access tasks.',
+            token,
+            user: {
+                id: userId,
+                username: username.trim(),
+                activated: false,
+                registrationPaid: false
+            }
         });
     } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') {
@@ -370,7 +320,7 @@ async function startPaymentCheckout(payment) {
     }
 }
 
-async function authenticateToken(req, res, next) {
+async function authenticateToken(req, res, next, allowUnpaid = false) {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
         return res.status(401).json({
@@ -406,10 +356,16 @@ async function authenticateToken(req, res, next) {
             'SELECT registration_paid FROM users WHERE id = ?',
             [decoded.userId]
         );
-        if (!users.length || !Boolean(users[0].registration_paid)) {
+        if (!users.length) {
+            return res.status(401).json({
+                success: false,
+                message: 'This account no longer exists.'
+            });
+        }
+        if (!allowUnpaid && !Boolean(users[0].registration_paid)) {
             return res.status(402).json({
                 success: false,
-                message: 'Complete your registration payment before continuing.'
+                message: 'Complete the one-time activation payment before continuing.'
             });
         }
         req.userId = decoded.userId;
@@ -422,6 +378,109 @@ async function authenticateToken(req, res, next) {
         });
     }
 }
+
+app.post(
+    '/api/activation/payment',
+    (req, res, next) => authenticateToken(req, res, next, true),
+    async (req, res) => {
+        let phone;
+        try {
+            phone = normalizeMpesaPhone(req.body?.phone);
+        } catch {
+            return res.status(400).json({
+                success: false,
+                message: 'Enter a valid Kenyan M-Pesa phone number.'
+            });
+        }
+
+        try {
+            const [users] = await pool.execute(
+                'SELECT registration_paid FROM users WHERE id = ?',
+                [req.userId]
+            );
+            if (!users.length) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Account not found.'
+                });
+            }
+            if (Boolean(users[0].registration_paid)) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'Your account is already activated.'
+                });
+            }
+
+            try {
+                getMpesaConfig();
+            } catch (error) {
+                return res.status(503).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+
+            const [pendingPayments] = await pool.execute(
+                `SELECT payment_id, amount, status
+                 FROM payments
+                 WHERE user_id = ? AND kind = 'registration'
+                   AND status IN ('initiating', 'pending')
+                 ORDER BY created_at DESC LIMIT 1`,
+                [req.userId]
+            );
+            if (pendingPayments.length) {
+                const payment = pendingPayments[0];
+                return res.status(202).json({
+                    success: true,
+                    message: 'An activation payment is already in progress. Approve the existing M-Pesa prompt.',
+                    paymentId: payment.payment_id,
+                    statusToken: createPaymentStatusToken(payment.payment_id, req.userId),
+                    status: payment.status,
+                    amount: Number(payment.amount),
+                    currency: 'KES'
+                });
+            }
+
+            const paymentId = randomUUID();
+            await pool.execute(
+                `INSERT INTO payments
+                 (payment_id, user_id, kind, amount, currency, phone, status)
+                 VALUES (?, ?, 'registration', ?, 'KES', ?, 'initiating')`,
+                [paymentId, req.userId, accountActivationFeeKes, phone]
+            );
+            const checkout = await startPaymentCheckout({
+                paymentId,
+                userId: req.userId,
+                kind: 'registration',
+                amount: accountActivationFeeKes,
+                phone
+            });
+            if (checkout.status === 'failed') {
+                return res.status(502).json({
+                    success: false,
+                    message: checkout.message
+                });
+            }
+            return res.status(202).json({
+                success: true,
+                message: checkout.status === 'pending'
+                    ? 'Check your phone and approve the KSh 100 activation prompt.'
+                    : checkout.message,
+                paymentId,
+                statusToken: createPaymentStatusToken(paymentId, req.userId),
+                status: checkout.status,
+                amount: accountActivationFeeKes,
+                currency: 'KES'
+            });
+        } catch (error) {
+            console.error('Activation payment error:', error.message);
+            return res.status(500).json({
+                success: false,
+                message: 'Could not start activation payment. Please try again.'
+            });
+        }
+    }
+);
 
 async function completeConfirmedPayment(paymentId, checkoutRequestId, providerReceipt) {
     const connection = await pool.getConnection();
@@ -488,7 +547,7 @@ async function completeConfirmedPayment(paymentId, checkoutRequestId, providerRe
             }
         } else {
             await connection.execute(
-                'UPDATE users SET registration_paid = 1 WHERE id = ?',
+                'UPDATE users SET registration_paid = 1, activated = 1 WHERE id = ?',
                 [payment.user_id]
             );
             await connection.execute(
@@ -1006,12 +1065,6 @@ app.post('/api/login', async (req, res) => {
                 message: 'Invalid phone number or password.'
             });
         }
-        if (!Boolean(user.registration_paid)) {
-            return res.status(402).json({
-                success: false,
-                message: `Complete your KES ${registrationFeeKes} registration payment before signing in.`
-            });
-        }
         if (!jwtSecret) {
             return res.status(500).json({
                 success: false,
@@ -1030,7 +1083,8 @@ app.post('/api/login', async (req, res) => {
             user: {
                 id: user.id,
                 username: user.username,
-                activated: Boolean(user.activated),
+                activated: Boolean(user.activated) || Boolean(user.registration_paid),
+                registrationPaid: Boolean(user.registration_paid),
                 role: user.role
             }
         });
@@ -1043,10 +1097,10 @@ app.post('/api/login', async (req, res) => {
     }
 });
 
-app.get('/api/me', authenticateToken, async (req, res) => {
+app.get('/api/me', (req, res, next) => authenticateToken(req, res, next, true), async (req, res) => {
     try {
         const [users] = await pool.execute(
-            `SELECT id, username, country, phone, activated, created_at
+            `SELECT id, username, country, phone, activated, registration_paid, created_at
              FROM users WHERE id = ?`,
             [req.userId]
         );
@@ -1064,7 +1118,8 @@ app.get('/api/me', authenticateToken, async (req, res) => {
                 username: user.username,
                 country: user.country,
                 phone: user.phone,
-                activated: Boolean(user.activated),
+                activated: Boolean(user.activated) || Boolean(user.registration_paid),
+                registrationPaid: Boolean(user.registration_paid),
                 createdAt: user.created_at
             }
         });
@@ -1075,10 +1130,6 @@ app.get('/api/me', authenticateToken, async (req, res) => {
             message: 'Could not load account details.'
         });
     }
-});
-
-app.get('/api/me-test', (req, res) => {
-    res.json({ success: true, message: 'ME TEST ROUTE WORKS' });
 });
 
 app.post('/send-sms', authenticateToken, requireOwner, async (req, res) => {

@@ -110,7 +110,7 @@ test('in-memory mock API exercises member flows without a database or payment pr
             termsAccepted: true
         })
     });
-    assert.equal(registration.status, 202);
+    assert.equal(registration.status, 201);
     const duplicateEmail = await request('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -125,9 +125,29 @@ test('in-memory mock API exercises member flows without a database or payment pr
         })
     });
     assert.equal(duplicateEmail.status, 409);
-    const payment = await registration.json();
+    const createdAccount = await registration.json();
+    assert.equal(createdAccount.demoMode, true);
+    assert.ok(createdAccount.token);
+    assert.equal(createdAccount.user.registrationPaid, false);
+
+    const unpaidTasks = await request('/api/tasks', {
+        headers: { Authorization: `Bearer ${createdAccount.token}` }
+    });
+    assert.equal(unpaidTasks.status, 402);
+
+    const activation = await request('/api/activation/payment', {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${createdAccount.token}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ phone: '+254712345679' })
+    });
+    assert.equal(activation.status, 202);
+    const payment = await activation.json();
     assert.equal(payment.demoMode, true);
     assert.equal(payment.status, 'paid');
+    assert.equal(payment.amount, 100);
     const status = await request(`/api/payments/${payment.paymentId}/status`, {
         headers: { Authorization: `Bearer ${payment.statusToken}` }
     });
@@ -143,4 +163,9 @@ test('in-memory mock API exercises member flows without a database or payment pr
         })
     });
     assert.equal(registeredLogin.status, 200);
+    const activatedSession = await registeredLogin.json();
+    const activatedTasks = await request('/api/tasks', {
+        headers: { Authorization: `Bearer ${activatedSession.token}` }
+    });
+    assert.equal(activatedTasks.status, 200);
 });

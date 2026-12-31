@@ -3,7 +3,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Global Task Hub | Explore Online Tasks',
-  description: 'Explore reviews, surveys, and digital tasks with clear KES 100 registration and KES 80 task-access fees. Provider terms apply; earnings are not guaranteed.'
+  description: 'Explore online tasks, reviews, surveys, and digital activities with Global Task Hub. Task availability, approval, and rewards depend on providers.'
 };
 
 export default function RootLayout({
